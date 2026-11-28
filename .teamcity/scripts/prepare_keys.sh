@@ -34,5 +34,16 @@ echo "$SIGN_KEY_PRIVATE" > keyfile
 gpg --allow-secret-key-import --batch --import keyfile
 rm -v keyfile
 
+send_keys() {
+  gpg --keyserver hkps://keyserver.ubuntu.com --send-keys "$SIGN_KEY_ID"
+}
+
 echo "Sending keys"
-gpg --keyserver hkps://keyserver.ubuntu.com --send-keys "$SIGN_KEY_ID"
+if ! send_keys; then
+  # GnuPG can pick an IPv6 address of the keyserver on an agent without an IPv6 route, and then it fails with
+  # "No route to host". The second attempt uses only IPv4.
+  echo "Sending keys again without IPv6"
+  echo "disable-ipv6" >> .gnupg/dirmngr.conf
+  gpgconf --kill dirmngr
+  send_keys
+fi
