@@ -258,6 +258,50 @@ class LibraryTest {
         }
     }
 
+    @Test
+    fun `agent with gpg on its PATH imports the keys and keeps its PATH`() {
+        val parent = createTempDirectory("prepare-keys")
+        try {
+            val bin = (parent / "bin").createDirectories()
+            val path = System.getenv("PATH").split(java.io.File.pathSeparator).map { Path(it) }
+            for (tool in listOf("sh", "mkdir", "rm", "sed")) {
+                val file = path.map { it / tool }.firstOrNull { it.isExecutable() } ?: return
+                java.nio.file.Files.createSymbolicLink(bin / tool, file)
+            }
+            for (name in listOf("gpg", "tty")) {
+                (bin / name).writeText("#!/bin/sh\necho \"$name $*\"\n")
+                (bin / name).toFile().setExecutable(true)
+            }
+            val script = (parent / "keys.sh").apply { writeText(PublishJvmToMavenBuild(repo).script("Prepare Keys (Unix)")) }
+            val process = ProcessBuilder((bin / "sh").toString(), script.toString()).redirectErrorStream(true)
+                .apply { environment().clear() }
+                .apply { environment()["PATH"] = bin.toString() }
+                .apply { environment()["SIGN_KEY_LOCATION"] = (parent / "keys").toString() }
+                .apply { environment()["SIGN_KEY_ID"] = "0xtest" }
+                .apply { environment()["SIGN_KEY_PUBLIC"] = "public" }
+                .apply { environment()["SIGN_KEY_PRIVATE"] = "private" }
+                .start()
+            val output = process.inputStream.bufferedReader().readText()
+
+            assertEquals(0, process.waitFor(), output)
+            val calls = output.lines().filter { it.startsWith("gpg ") }
+            assertEquals(
+                listOf(
+                    "gpg --batch --import keyfile",
+                    "gpg --allow-secret-key-import --batch --import keyfile",
+                    "gpg --keyserver hkps://keyserver.ubuntu.com --send-keys 0xtest",
+                ),
+                calls,
+                output,
+            )
+            assertFalse("setParameter" in output, output)
+            assertFalse("brew" in output, output)
+            assertFalse((parent / "keys" / "keyfile").exists())
+        } finally {
+            parent.toFile().deleteRecursively()
+        }
+    }
+
     private val packTools = listOf("bash", "sh", "find", "cp", "mv", "tar", "rm", "uname")
 
     @Test
