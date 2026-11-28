@@ -190,6 +190,74 @@ class LibraryTest {
         return archives
     }
 
+    /**
+     * Runs the step that installs CocoaPods with fake programs on the `PATH`. Each fake program writes its name
+     * and arguments to the output. [ruby] is the exit code of the fake Ruby: 0 when the agent can install gems.
+     * Returns the exit code and the output, or `null` when a tool isn't installed.
+     */
+    private fun installCocoapods(parent: java.nio.file.Path, ruby: Int): Pair<Int, String>? {
+        val bin = (parent / "bin").createDirectories()
+        val path = System.getenv("PATH").split(java.io.File.pathSeparator).map { Path(it) }
+        for (tool in listOf("bash", "sh", "mktemp", "uname", "shasum", "tar", "rm", "mkdir", "cat", "chmod")) {
+            val file = path.map { it / tool }.firstOrNull { it.isExecutable() } ?: return null
+            java.nio.file.Files.createSymbolicLink(bin / tool, file)
+        }
+        fun fake(name: String, body: String) = (bin / name).apply {
+            writeText("#!/bin/sh\necho \"$name $*\"\n$body\n")
+            toFile().setExecutable(true)
+        }
+        fake("ruby", "exit $ruby")
+        fake("gem", "exit 0")
+        fake("pod", "exit 0")
+        // Writes a file that isn't the Ruby archive to the path after `-o`
+        fake("curl", "while [ \"$1\" != -o ]; do shift; done; echo fake > \"$2\"")
+
+        val publisher = PublishMacOSNativeToMavenBuild(repo)
+        val script = (parent / "cocoapods.sh").apply { writeText(publisher.script("Install Cocoapods")) }
+        val temp = (parent / "tmp").createDirectories()
+        val process = ProcessBuilder((bin / "bash").toString(), script.toString()).redirectErrorStream(true)
+            .apply { environment().clear() }
+            .apply { environment()["PATH"] = bin.toString() }
+            .apply { environment()["TMPDIR"] = temp.toString() }
+            .start()
+        val output = process.inputStream.bufferedReader().readText()
+        return process.waitFor() to output
+    }
+
+    @Test
+    fun `agent whose Ruby installs gems gets CocoaPods from its own Ruby`() {
+        val parent = createTempDirectory("install-cocoapods")
+        try {
+            val (exitCode, output) = installCocoapods(parent, ruby = 0) ?: return
+
+            assertEquals(0, exitCode, output)
+            assertContains(output, "gem install cocoapods --no-document")
+            assertContains(output, "pod --version")
+            assertFalse("curl" in output, output)
+            assertFalse("setParameter" in output, output)
+        } finally {
+            parent.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `agent whose Ruby can't install gems downloads a portable Ruby and checks its checksum`() {
+        val parent = createTempDirectory("install-cocoapods")
+        try {
+            val (exitCode, output) = installCocoapods(parent, ruby = 1) ?: return
+
+            assertFalse("gem install" in output, output)
+            assertContains(output, "curl --proto =https")
+            assertContains(output, "https://github.com/Homebrew/homebrew-portable-ruby/releases/download/")
+            // The fake archive has another checksum, so the step stops before it runs a program of the archive
+            assertNotEquals(0, exitCode, output)
+            assertFalse("setParameter" in output, output)
+            assertEquals(emptyList(), (parent / "tmp").listDirectoryEntries().flatMap { it.listDirectoryEntries() }.filter { it.isDirectory() })
+        } finally {
+            parent.toFile().deleteRecursively()
+        }
+    }
+
     private val packTools = listOf("bash", "sh", "find", "cp", "mv", "tar", "rm", "uname")
 
     @Test

@@ -4,15 +4,13 @@ import dsl.*
 import jetbrains.buildServer.configs.kotlin.*
 import jetbrains.buildServer.configs.kotlin.buildSteps.*
 
+/**
+ * Installs CocoaPods for the next steps of the build. The agent needs no Homebrew and no `sudo`:
+ * when its Ruby can't install gems, the step uses a portable Ruby from the temporary directory of the build.
+ */
 fun BuildSteps.installCocoapods() {
     script {
         name = "Install Cocoapods"
-        // Cocoapods is already installed via homebrew, and it uses Ruby 4.
-        // We reinstall it to use the default Ruby version.
-        scriptContent = bashScript("""
-            brew uninstall cocoapods || true
-            gem install cocoapods --no-document
-            pod --version
-        """)
+        scriptFile("install_cocoapods.sh")
     }
 }
