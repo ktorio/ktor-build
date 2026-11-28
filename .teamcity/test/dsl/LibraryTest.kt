@@ -258,45 +258,93 @@ class LibraryTest {
         }
     }
 
+    /**
+     * Runs the step that prepares the signing key with a fake `gpg` on the `PATH`, which writes its arguments
+     * to the output. The fake `gpg` fails for the first [failedSends] attempts to send the key.
+     * Returns the exit code and the output, or `null` when a tool isn't installed.
+     */
+    private fun prepareKeys(parent: java.nio.file.Path, failedSends: Int): Pair<Int, String>? {
+        val bin = (parent / "bin").createDirectories()
+        val path = System.getenv("PATH").split(java.io.File.pathSeparator).map { Path(it) }
+        for (tool in listOf("sh", "mkdir", "rm", "sed", "cat")) {
+            val file = path.map { it / tool }.firstOrNull { it.isExecutable() } ?: return null
+            java.nio.file.Files.createSymbolicLink(bin / tool, file)
+        }
+        fun fake(name: String, body: String = "") = (bin / name).apply {
+            writeText("#!/bin/sh\necho \"$name $*\"\n$body\n")
+            toFile().setExecutable(true)
+        }
+        fake("tty")
+        fake("gpgconf")
+        val sends = parent / "sends"
+        fake(
+            "gpg",
+            """
+            mkdir -p .gnupg
+            case "$*" in *--send-keys*)
+              echo attempt >> "$sends"
+              if [ "$(sed -n '$=' "$sends")" -le $failedSends ]; then exit 2; fi
+            esac
+            """.trimIndent(),
+        )
+        val script = (parent / "keys.sh").apply { writeText(PublishJvmToMavenBuild(repo).script("Prepare Keys (Unix)")) }
+        val process = ProcessBuilder((bin / "sh").toString(), script.toString()).redirectErrorStream(true)
+            .apply { environment().clear() }
+            .apply { environment()["PATH"] = bin.toString() }
+            .apply { environment()["SIGN_KEY_LOCATION"] = (parent / "keys").toString() }
+            .apply { environment()["SIGN_KEY_ID"] = "0xtest" }
+            .apply { environment()["SIGN_KEY_PUBLIC"] = "public" }
+            .apply { environment()["SIGN_KEY_PRIVATE"] = "private" }
+            .start()
+        val output = process.inputStream.bufferedReader().readText()
+        return process.waitFor() to output
+    }
+
+    private val send = "gpg --keyserver hkps://keyserver.ubuntu.com --send-keys 0xtest"
+
     @Test
     fun `agent with gpg on its PATH imports the keys and keeps its PATH`() {
         val parent = createTempDirectory("prepare-keys")
         try {
-            val bin = (parent / "bin").createDirectories()
-            val path = System.getenv("PATH").split(java.io.File.pathSeparator).map { Path(it) }
-            for (tool in listOf("sh", "mkdir", "rm", "sed")) {
-                val file = path.map { it / tool }.firstOrNull { it.isExecutable() } ?: return
-                java.nio.file.Files.createSymbolicLink(bin / tool, file)
-            }
-            for (name in listOf("gpg", "tty")) {
-                (bin / name).writeText("#!/bin/sh\necho \"$name $*\"\n")
-                (bin / name).toFile().setExecutable(true)
-            }
-            val script = (parent / "keys.sh").apply { writeText(PublishJvmToMavenBuild(repo).script("Prepare Keys (Unix)")) }
-            val process = ProcessBuilder((bin / "sh").toString(), script.toString()).redirectErrorStream(true)
-                .apply { environment().clear() }
-                .apply { environment()["PATH"] = bin.toString() }
-                .apply { environment()["SIGN_KEY_LOCATION"] = (parent / "keys").toString() }
-                .apply { environment()["SIGN_KEY_ID"] = "0xtest" }
-                .apply { environment()["SIGN_KEY_PUBLIC"] = "public" }
-                .apply { environment()["SIGN_KEY_PRIVATE"] = "private" }
-                .start()
-            val output = process.inputStream.bufferedReader().readText()
+            val (exitCode, output) = prepareKeys(parent, failedSends = 0) ?: return
 
-            assertEquals(0, process.waitFor(), output)
-            val calls = output.lines().filter { it.startsWith("gpg ") }
+            assertEquals(0, exitCode, output)
             assertEquals(
-                listOf(
-                    "gpg --batch --import keyfile",
-                    "gpg --allow-secret-key-import --batch --import keyfile",
-                    "gpg --keyserver hkps://keyserver.ubuntu.com --send-keys 0xtest",
-                ),
-                calls,
+                listOf("gpg --batch --import keyfile", "gpg --allow-secret-key-import --batch --import keyfile", send),
+                output.lines().filter { it.startsWith("gpg ") },
                 output,
             )
             assertFalse("setParameter" in output, output)
             assertFalse("brew" in output, output)
             assertFalse((parent / "keys" / "keyfile").exists())
+            assertFalse((parent / "keys" / ".gnupg" / "dirmngr.conf").exists())
+        } finally {
+            parent.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `key that the keyserver doesn't get is sent again without IPv6`() {
+        val parent = createTempDirectory("prepare-keys")
+        try {
+            val (exitCode, output) = prepareKeys(parent, failedSends = 1) ?: return
+
+            assertEquals(0, exitCode, output)
+            assertEquals(listOf(send, "gpgconf --kill dirmngr", send), output.lines().filter { it == send || it.startsWith("gpgconf ") }, output)
+            assertEquals("disable-ipv6", (parent / "keys" / ".gnupg" / "dirmngr.conf").readText().trim())
+        } finally {
+            parent.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `key step fails when the keyserver doesn't get the key in two attempts`() {
+        val parent = createTempDirectory("prepare-keys")
+        try {
+            val (exitCode, output) = prepareKeys(parent, failedSends = 2) ?: return
+
+            assertNotEquals(0, exitCode, output)
+            assertEquals(2, output.lines().count { it == send }, output)
         } finally {
             parent.toFile().deleteRecursively()
         }
