@@ -10,5 +10,5 @@ object ProjectBenchmarks : Project({
     buildType(BuildKtorForBenchmarks)
 
     subProject(ProjectAllocationBenchmarks)
-    subProject(ProjectHttpArenaBenchmarks)
+    subProject(ProjectHttpArenaTests)
 })
