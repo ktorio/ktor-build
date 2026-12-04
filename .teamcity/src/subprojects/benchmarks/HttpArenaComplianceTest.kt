@@ -5,6 +5,7 @@ import jetbrains.buildServer.configs.kotlin.*
 import jetbrains.buildServer.configs.kotlin.buildSteps.*
 import subprojects.*
 import subprojects.Agents.EXTRA_LARGE
+import subprojects.build.gradle.installCacheRedirectorStep
 
 fun Project.HttpArenaComplianceTest() {
     buildType {
@@ -20,6 +21,17 @@ fun Project.HttpArenaComplianceTest() {
 
         steps {
             setupArenaHost()
+
+            // Gradle runs inside docker build, so the agent's init script is copied into the Docker build context
+            step(installCacheRedirectorStep())
+            script {
+                name = "Copy cache-redirector configuration into Docker build context"
+                scriptContent = bashScript("""
+                    dest=./frameworks/"${'$'}HTTPARENA_FRAMEWORK"/.cache-redirector
+                    mkdir -p "${'$'}dest"
+                    cp "${'$'}{GRADLE_USER_HOME:-${'$'}HOME/.gradle}/init.d/cache-redirector.init.gradle.kts" "${'$'}dest/"
+                """)
+            }
 
             script {
                 name = "Run HttpArena benchmark"
