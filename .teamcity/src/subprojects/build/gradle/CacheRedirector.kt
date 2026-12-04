@@ -40,7 +40,7 @@ fun Project.useCacheRedirector() {
 }
 
 // Maven settings are replaced rather than merged, like ExternalSamplesValidationStep does.
-private fun installCacheRedirectorStep() = writeFilesStep(
+internal fun installCacheRedirectorStep() = writeFilesStep(
     name = "Install cache-redirector configuration",
     files = mapOf(
         "\$userHome/init.d/$cacheRedirectorScriptName" to cacheRedirectorScript,
