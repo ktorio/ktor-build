@@ -45,6 +45,7 @@ object ProjectGradleEnvironment : Project({
                     +:root=${VCSCore.id}:gradle/wrapper/gradle-wrapper.properties
                     +:root=${VCSCore.id}:gradle/gradle-daemon-jvm.properties
                     +:root=${VCSCore.id}:settings.gradle.kts
+                    +:root=${VCSCore.id}:gradle.properties
                     +:root=${VCSCore.id}:build-logic/**
                     +:root=${VCSCore.id}:build-settings-logic/**
                     +:root=${VCSCore.id}:ktor-test-server/**
