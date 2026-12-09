@@ -21,6 +21,7 @@ object ProjectCore : Project({
             param("title", "Flaky Tests")
             param("startPage", "flaky-report.html")
         }
+        macOSChecksResource()
     }
 
     val verificationBuilds = createCoreVerificationBuilds(Core)
@@ -69,13 +70,13 @@ data class CoreVerificationBuilds(
 
 fun createCoreVerificationBuilds(repo: KtorRepository): CoreVerificationBuilds {
     val jvmCompileBuild = JvmCompileBuild(repo)
-    val apiCheck = APICheckBuild(repo)
+    val publicationCheck = PublicationCheckBuild(repo)
     val jpmsCheck = JPMSCheckBuild(repo)
     val osJdkBuilds = osJdks.map { JDKBuild(it, repo, jvmCompileBuild) }
     val nativeBuilds = NativeEntry.Default.map { NativeBuild(it, repo) }
     val javaScriptBuilds = javaScriptEngines.map { JavaScriptBuild(it, repo) }
     val wasmJsBuilds = javaScriptEngines.map { WasmJsBuild(it, repo) }
-    val builds = osJdkBuilds + nativeBuilds + javaScriptBuilds + apiCheck + jpmsCheck + wasmJsBuilds
+    val builds = osJdkBuilds + nativeBuilds + javaScriptBuilds + publicationCheck + jpmsCheck + wasmJsBuilds
 
     return CoreVerificationBuilds(jvmCompileBuild, builds)
 }
