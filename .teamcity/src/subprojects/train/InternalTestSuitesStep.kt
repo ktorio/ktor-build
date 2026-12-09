@@ -624,6 +624,16 @@ ${EapSampleRouting.routingBash.prependIndent("            ")}
                 fi
             }
 
+            print_failure_hint() {
+                local log="${'$'}1"
+                [ -f "${'$'}log" ] || return 0
+                if grep -qE "Could not find [^ ]+\. *$" "${'$'}log" \
+                   && grep -qE "Searched in the following locations:" "${'$'}log" \
+                   && ! grep -qiE "Connection refused|Connection reset|onnection timed out|connect timed out|Read timed out|SocketTimeoutException|SocketException|Got socket exception|UnknownHostException|Name or service not known|No route to host|Network is unreachable|Premature end of Content-Length|429|Too Many Requests" "${'$'}log"; then
+                    echo "ℹ️  Hint: clean dependency-not-found (no network error underneath) — likely the upstream sample bumped a dependency that hasn't propagated through the Maven mirror/caching-proxy chain yet, or a genuinely stale/missing coordinate upstream. Not a Ktor regression; not auto-retried (mirror lag can run hours, well beyond any CI retry budget)."
+                fi
+            }
+
             TOTAL_COUNT=0
             SUCCESSFUL_COUNT=0
             FAILED_COUNT=0
@@ -999,6 +1009,7 @@ ${EapSampleRouting.routingBash.prependIndent("            ")}
                         FAILED_COUNT=$((FAILED_COUNT + 1))
                         echo "${'$'}sample_dir: FAILED (Maven build)" >> "${'$'}REPORT_FILE"
                         print_failure_excerpt "${'$'}REPORTS_DIR/${'$'}sample_dir.log" || true
+                        print_failure_hint "${'$'}REPORTS_DIR/${'$'}sample_dir.log" || true
                         
                         # Package failed sample as a reproducer artifact
                         echo "📦 Packaging ${'$'}sample_dir as reproducer artifact..."
@@ -1061,6 +1072,7 @@ ${EapSampleRouting.routingBash.prependIndent("            ")}
                         FAILED_COUNT=$((FAILED_COUNT + 1))
                         echo "${'$'}sample_dir: FAILED (Gradle build)" >> "${'$'}REPORT_FILE"
                         print_failure_excerpt "${'$'}REPORTS_DIR/${'$'}sample_dir.log" || true
+                        print_failure_hint "${'$'}REPORTS_DIR/${'$'}sample_dir.log" || true
 
                         # Package failed sample as a reproducer artifact (includes init script for EAP resolution)
                         echo "📦 Packaging ${'$'}sample_dir as reproducer artifact..."

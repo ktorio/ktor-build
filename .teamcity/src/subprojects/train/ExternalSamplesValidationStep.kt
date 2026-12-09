@@ -228,7 +228,7 @@ ${EapSampleRouting.routingBash.prependIndent("            ")}
                 return 1
             }
 
-            # Print the root-cause section of a failed build log. 
+            # Print the root-cause section of a failed build log.
             print_failure_excerpt() {
                 local log="${'$'}1" start
                 [ -f "${'$'}log" ] || return 0
@@ -239,6 +239,16 @@ ${EapSampleRouting.routingBash.prependIndent("            ")}
                 else
                     echo "----- build log (last 80 lines) -----"
                     tail -n 80 "${'$'}log"
+                fi
+            }
+
+            print_failure_hint() {
+                local log="${'$'}1"
+                [ -f "${'$'}log" ] || return 0
+                if grep -qE "Could not find [^ ]+\. *$" "${'$'}log" \
+                   && grep -qE "Searched in the following locations:" "${'$'}log" \
+                   && ! grep -qiE "Connection refused|Connection reset|onnection timed out|connect timed out|Read timed out|SocketTimeoutException|SocketException|Got socket exception|UnknownHostException|Name or service not known|No route to host|Network is unreachable|Premature end of Content-Length|429|Too Many Requests" "${'$'}log"; then
+                    echo "ℹ️  Hint: clean dependency-not-found (no network error underneath) — likely the upstream sample bumped a dependency that hasn't propagated through the Maven mirror/caching-proxy chain yet, or a genuinely stale/missing coordinate upstream. Not a Ktor regression; not auto-retried (mirror lag can run hours, well beyond any CI retry budget)."
                 fi
             }
 
@@ -869,6 +879,35 @@ EOF
                                 echo "⏭️  ${'$'}project_name: assemble-only run — skipping tests (EAP_RUN_TESTS=false)"
                             fi
                         fi
+
+                        if [ "${'$'}BUILD_SUCCESS" = false ] && [ -f "${'$'}REPORTS_DIR/${'$'}project_name-build.log" ] \
+                           && grep -qiE "Gradle Version Incompatible with Kotlin Gradle Plugin" "${'$'}REPORTS_DIR/${'$'}project_name-build.log"; then
+                            REQUIRED_GRADLE=$(grep -oE "at least Gradle [0-9]+\.[0-9]+(\.[0-9]+)?" "${'$'}REPORTS_DIR/${'$'}project_name-build.log" \
+                                | head -1 | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?')
+                            if [ -n "${'$'}REQUIRED_GRADLE" ] && [ -f "gradle/wrapper/gradle-wrapper.properties" ]; then
+                                echo "  [patcher] ⚠️  Kotlin ${'$'}SAMPLE_KOTLIN needs Gradle >= ${'$'}REQUIRED_GRADLE — bumping ${'$'}project_name's wrapper (again) and retrying"
+                                sed -i -E "s|gradle-[0-9]+\.[0-9]+(\.[0-9]+)?|gradle-${'$'}REQUIRED_GRADLE|g" gradle/wrapper/gradle-wrapper.properties
+
+                                find . -type d -name build -not -path "*/.gradle/*" -prune -exec rm -rf {} +
+
+                                if [ -n "${'$'}TEST_RUNNER" ] && run_gradle_with_429_retry "${'$'}TEST_RUNNER ${'$'}FALLBACK_GRADLE_ARGS"; then
+                                    BUILD_SUCCESS=true
+                                    echo "  [patcher] ✅ ${'$'}project_name: VALIDATION PASSED after bumping Gradle to ${'$'}REQUIRED_GRADLE"
+                                    if [ "${'$'}RUN_TESTS" = true ]; then
+                                        if ${'$'}TEST_RUNNER tasks --all 2>/dev/null | grep -q "[:[:alnum:]]*test" ; then
+                                            echo "Build successful, now running tests: ${'$'}TEST_RUNNER test --no-daemon"
+                                            if ${'$'}TEST_RUNNER test --no-daemon >> "${'$'}REPORTS_DIR/${'$'}project_name-build.log" 2>&1; then
+                                                echo "✅ ${'$'}project_name: Tests passed"
+                                            else
+                                                echo "⚠️  ${'$'}project_name: Tests failed (but build passed)"
+                                            fi
+                                        fi
+                                    else
+                                        echo "⏭️  ${'$'}project_name: assemble-only run — skipping tests (EAP_RUN_TESTS=false)"
+                                    fi
+                                fi
+                            fi
+                        fi
                     fi
                 fi
 
@@ -879,6 +918,7 @@ EOF
                 else
                     echo "❌ ${'$'}project_name: VALIDATION FAILED"
                     print_failure_excerpt "${'$'}REPORTS_DIR/${'$'}project_name-build.log"
+                    print_failure_hint "${'$'}REPORTS_DIR/${'$'}project_name-build.log"
                     FAILED_SAMPLES=$((FAILED_SAMPLES + 1))
                     touch "${'$'}REPORTS_DIR/${'$'}project_name.failed"
                     
