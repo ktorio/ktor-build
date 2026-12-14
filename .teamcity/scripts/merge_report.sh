@@ -110,7 +110,7 @@ MD=$(printf '%s' "$CONSOLIDATED" | jq -r '
        else "_none_" end)
   + "\n\n## Overlap — flaked this run AND chronic (" + (.overlapCount|tostring) + ")\n\n"
   + (if .overlapCount > 0 then ([ .overlap[] | "- `" + . + "`" ] | join("\n")) else "_none_" end)
-  + "\n\n## Quarantined — @Flaky / _flaky, from the scheduled flaky-test build\n\n"
+  + "\n\n## Quarantined — @Flaky, from the scheduled flaky-test build\n\n"
   + (if .quarantine.available | not
        then "_No data: the `"
             + (if (.quarantine.buildType // "") == "" then "flaky-test" else .quarantine.buildType end)
@@ -271,7 +271,7 @@ BODY=$(printf '%s' "$CONSOLIDATED" | jq -r \
   + "<li><b>Flaky</b> — a test whose result changed across retry attempts (failed, then passed). <b>Failed</b> — failed on every attempt.</li>"
   + "<li><b>Fix these first</b> — flaked in this run <i>and</i> chronically flaky over the last 28d: most likely a real, recurring problem, not a one-off.</li>"
   + "<li><b>Quarantine verdicts</b> — <span class=\"badge st-warn\">⚠ still-flaky</span> keep watching · <span class=\"badge st-crit\">✗ always-failing</span> not flakiness, fix it or <code>@Ignore</code> · <span class=\"badge st-good\">✓ stable-candidate</span> stopped flipping, ready to un-quarantine.</li>"
-  + "<li>Class names link to a GitHub code search in the Ktor repo. To quarantine or harden a test, use <code>@Flaky</code> / the <code>_flaky</code> source set, <code>DeterministicFailureGuard</code> and <code>assertEventually</code>.</li>"
+  + "<li>Class names link to a GitHub code search in the Ktor repo. To quarantine or harden a test, use <code>@Flaky</code>, <code>DeterministicFailureGuard</code> and <code>assertEventually</code>.</li>"
   + "</ul></details>"
 
   + "<div class=\"tiles\">"
@@ -348,7 +348,7 @@ BODY=$(printf '%s' "$CONSOLIDATED" | jq -r \
            +"<td>"+(if .alsoThisRun then "<span class=\"badge st-crit\">● yes</span>" else "" end)+"</td></tr>" ] | join("") )
        + "</tbody></table>" end)
 
-  + "<h2>Quarantined <span class=\"n\">@Flaky / _flaky</span></h2>"
+  + "<h2>Quarantined <span class=\"n\">@Flaky</span></h2>"
   + (if (.quarantine.available|not)
      then "<div class=\"empty\">No data: the <code>"+((if (.quarantine.buildType//"")=="" then "flaky-test" else .quarantine.buildType end)|esc)+"</code> build has no finished runs yet.</div>"
      else "<div class=\"tag-list vf\" id=\"vf\">"

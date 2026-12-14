@@ -10,7 +10,7 @@
 # Sources:
 #   - collect_teamcity.sh   : TeamCity retry-diff of Ktor_KtorCore_All (this run).
 #   - collect_develocity.sh : Develocity 28d chronic-flaky classes (best-effort).
-#   - collect_quarantine.sh : the @Flaky / _flaky tests run by the scheduled flaky-test build.
+#   - collect_quarantine.sh : the @Flaky-tagged tests run by the scheduled flaky-test build.
 #                             The gate skips those, so without this source quarantining a test
 #                             would hide it from the very report meant to track it (best-effort).
 # merge_report.sh dedups across sources, resolves targets, and writes the

@@ -43,6 +43,14 @@ fun nativeFlakyExternalId(entry: NativeEntry): String = PROJECT_PREFIX + nativeF
 val FLAKY_TEST_BUILD_EXTERNAL_IDS: List<String> =
     listOf(FLAKY_TEST_BUILD_EXTERNAL_ID) + QUARANTINE_NATIVE_ENTRIES.map(::nativeFlakyExternalId)
 
+/** Root-level aggregate task (see `wireFlakyTestAggregationTasks` in `ktor`'s `FlakyTestsConfig.kt`) for [testTask]. */
+private fun flakyAggregateTask(testTask: String): String =
+    ":flaky" + testTask.replaceFirstChar(Char::uppercase)
+
+// Required for the aggregate tasks to resolve: under `ktor`'s configuration-on-demand, an
+// unqualified root task only configures the root project, so the task wouldn't even be registered.
+private const val NO_CONFIGURE_ON_DEMAND = "--no-configure-on-demand"
+
 /**
  * Runs the quarantined tests that every other build skips, so they keep producing data instead of
  * going dark.
@@ -51,12 +59,11 @@ val FLAKY_TEST_BUILD_EXTERNAL_IDS: List<String> =
  * sometimes, so it must never gate a pull request. It runs on a schedule instead, and each run is
  * one sample of whether the test still flips — which is what [CoreFlakyTestNotifier] reports on.
  *
- * Ktor marks quarantined tests two ways, and this build needs both because they cover different
- * platforms:
- *  - `@Flaky("KTOR-1234")` is enforced by a JUnit `ExecutionCondition`, so it is JVM-only. The
- *    `flakyTest` task pins `ktor.tests.flaky=only` for the test JVM and runs *only* those tests.
- *  - A `_flaky` token in the test name is a Gradle test filter, so it works on every target.
- *    `-Pktor.tests.flaky=only` selects exactly those tests and nothing else.
+ * `@io.ktor.test.Flaky` is a TestMetadata-tagged annotation: the TestMetadata compiler plugin tags
+ * every test it covers `flaky`, uniformly across JVM, JS, WasmJs and Native, and `-PtestTags.include`
+ * selects by that tag on the module's normal test task — there is no separate `flakyTest` task or
+ * `_flaky` name convention anymore. Each step below runs [flakyAggregateTask], which runs that task
+ * with that selector in every module that applies the plugin.
  *
  * This Linux build covers JVM, JS, WasmJs and linuxX64. macOS and Windows native targets are covered
  * by [CoreNativeFlakyTestBuild] (see [QUARANTINE_NATIVE_ENTRIES]), because Kotlin/Native tests only
@@ -65,7 +72,7 @@ val FLAKY_TEST_BUILD_EXTERNAL_IDS: List<String> =
 object CoreFlakyTestBuild : BuildType({
     id(FLAKY_TEST_ID)
     name = "Flaky (Quarantined) Tests"
-    description = "Runs @Flaky and _flaky-named tests that the regular builds exclude"
+    description = "Runs @Flaky-tagged tests that the regular builds exclude"
     artifactRules = formatArtifacts(junitReportArtifact, memoryReportArtifact, testServerArtifact)
 
     vcs {
@@ -92,27 +99,26 @@ object CoreFlakyTestBuild : BuildType({
     useGradleEnvironment(OS.Linux, GradleUserHome.Light, configurationCache = false)
 
     steps {
-        // `flakyTest` runs only the @Flaky-annotated tests (it pins ktor.tests.flaky=only itself),
-        // covering the annotation-marked JVM tests; the `_flaky`-named ones are covered per target below.
         gradle {
             name = "Run quarantined tests (JVM)"
-            tasks = "flakyTest"
-            gradleParams = "--continue -Ptest.jdk=${JDKEntry.JavaLTS.version} $GradleParams"
+            tasks = flakyAggregateTask("jvmTest")
+            gradleParams = "-PtestTags.include=flaky $NO_CONFIGURE_ON_DEMAND --continue " +
+                "-Ptest.jdk=${JDKEntry.JavaLTS.version} $GradleParams"
             jdkHome = Env.JDK_LTS
             enableStacktrace = true
         }
 
         gradle {
             name = "Run quarantined tests (JS, WasmJs)"
-            tasks = "jsNodeTest wasmJsNodeTest"
-            gradleParams = "-Pktor.tests.flaky=only -Penable-js-tests --continue $GradleParams"
+            tasks = "${flakyAggregateTask("jsNodeTest")} ${flakyAggregateTask("wasmJsNodeTest")}"
+            gradleParams = "-PtestTags.include=flaky $NO_CONFIGURE_ON_DEMAND -Penable-js-tests --continue $GradleParams"
             setupDockerForJavaScriptTests(js)
         }
 
         gradle {
             name = "Run quarantined tests (Native)"
-            tasks = "linuxX64Test"
-            gradleParams = "-Pktor.tests.flaky=only --continue $GradleParams"
+            tasks = flakyAggregateTask("linuxX64Test")
+            gradleParams = "-PtestTags.include=flaky $NO_CONFIGURE_ON_DEMAND --continue $GradleParams"
             jdkHome = Env.JDK_LTS
         }
     }
@@ -121,7 +127,7 @@ object CoreFlakyTestBuild : BuildType({
 })
 
 /**
- * Per-OS native quarantine build: runs the `_flaky`-named tests for a single native [entry] on a
+ * Per-OS native quarantine build: runs the `@Flaky`-tagged tests for a single native [entry] on a
  * matching host, so macosArm64/mingwX64 quarantined tests keep producing data (the Linux
  * [CoreFlakyTestBuild] can only run linuxX64). One instance per [QUARANTINE_NATIVE_ENTRIES] entry;
  * [CoreFlakyTestNotifier] consolidates them via [FLAKY_TEST_BUILD_EXTERNAL_IDS].
@@ -129,7 +135,7 @@ object CoreFlakyTestBuild : BuildType({
 class CoreNativeFlakyTestBuild(private val entry: NativeEntry) : BuildType({
     id(nativeFlakyId(entry))
     name = "Flaky (Quarantined) Tests ${entry.name} ${entry.arch}"
-    description = "Runs _flaky-named ${entry.target} tests that the regular builds exclude"
+    description = "Runs @Flaky-tagged ${entry.target} tests that the regular builds exclude"
     artifactRules = formatArtifacts(junitReportArtifact, memoryReportArtifact, testServerArtifact)
 
     vcs {
@@ -171,8 +177,8 @@ class CoreNativeFlakyTestBuild(private val entry: NativeEntry) : BuildType({
 
         gradle {
             name = "Run quarantined tests (${entry.targetTask(suffix = "Test")})"
-            tasks = entry.targetTask(suffix = "Test")
-            gradleParams = "-Pktor.tests.flaky=only --continue $GradleParams"
+            tasks = flakyAggregateTask(entry.targetTask(suffix = "Test"))
+            gradleParams = "-PtestTags.include=flaky $NO_CONFIGURE_ON_DEMAND --continue $GradleParams"
             jdkHome = Env.JDK_LTS
         }
     }

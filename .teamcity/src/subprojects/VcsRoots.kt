@@ -12,6 +12,7 @@ internal object VcsToken {
     const val KTOR_CLI = "tc_token_id:CID_821a66c1c2972c7bca80580557b4a475:-1:144c067e-37f6-4a71-a0aa-ffa2f5a2c8ba"
     const val BUILD_PLUGINS = "tc_token_id:CID_821a66c1c2972c7bca80580557b4a475:-1:622b9b62-9484-4cc4-9a11-2c8d978378ee"
     const val HTTP_ARENA_BENCHMARKS = "tc_token_id:CID_821a66c1c2972c7bca80580557b4a475:-1:73c1027d-7f73-4fcf-8e4f-9afde4406728"
+    const val TEST_METADATA = "tc_token_id:CID_821a66c1c2972c7bca80580557b4a475:-1:9780a670-c927-433d-a505-dddac3a7ca96"
 }
 
 /*
@@ -133,6 +134,12 @@ object VCSKtorBuildPluginsEAP : TokenVcsRoot(VcsToken.BUILD_PLUGINS, {
         +:refs/tags/*
     """.trimIndent()
     useTagsAsBranches = true
+})
+
+object VCSKtorTestMetadata : TokenVcsRoot(VcsToken.TEST_METADATA, {
+    name = "Ktor Test Metadata"
+    url = "https://github.com/ktorio/ktor-test-metadata.git"
+    branchSpec = AllBranches
 })
 
 object VCSHttpArenaBenchmarks : TokenVcsRoot(VcsToken.HTTP_ARENA_BENCHMARKS, {

@@ -10,6 +10,7 @@ import subprojects.kotlinx.html.*
 import subprojects.plugins.*
 import subprojects.release.*
 import subprojects.release.space.*
+import subprojects.testmetadata.*
 import subprojects.train.*
 
 /*
@@ -46,6 +47,7 @@ project {
     vcsRoot(VCSKtorGeneratorBackend)
     vcsRoot(VCSKtorBuildPlugins)
     vcsRoot(VCSKtorBuildPluginsEAP)
+    vcsRoot(VCSKtorTestMetadata)
 
     // DO NOT REMOVE
     params {
@@ -73,6 +75,7 @@ project {
     subProject(PublishKotlinxHtml)
     subProject(ProjectCLI)
     subProject(ProjectGradlePlugin)
+    subProject(ProjectKtorTestMetadata)
 
     // Should be called after all build types are created
     checkConfigurationCacheUserHome()
