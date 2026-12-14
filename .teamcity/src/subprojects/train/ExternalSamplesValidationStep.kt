@@ -909,6 +909,42 @@ EOF
                             fi
                         fi
                     fi
+
+                    # Since the Ktor-relevant compile already succeeded by this point, exclude
+                    # just the failing optimize task and retry rather than failing the whole sample.
+                    if [ "${'$'}BUILD_SUCCESS" = false ] && [ -f "${'$'}REPORTS_DIR/${'$'}project_name-build.log" ] \
+                       && grep -qE "BinaryenWorkAction" "${'$'}REPORTS_DIR/${'$'}project_name-build.log" \
+                       && grep -qE "wasm-opt" "${'$'}REPORTS_DIR/${'$'}project_name-build.log"; then
+                        WASM_OPT_TASK=$(grep -oE "Execution failed for task '[^']+'" "${'$'}REPORTS_DIR/${'$'}project_name-build.log" \
+                            | head -1 | sed -E "s/Execution failed for task '([^']+)'/\1/")
+                        if [ -n "${'$'}WASM_OPT_TASK" ]; then
+                            echo "  [patcher] ⚠️  ${'$'}project_name: Binaryen/wasm-opt crashed optimizing ${'$'}WASM_OPT_TASK (Compose/Wasm toolchain vs. forced Kotlin ${'$'}SAMPLE_KOTLIN mismatch, not a Ktor signal) — excluding it and retrying"
+
+                            find . -type d -name build -not -path "*/.gradle/*" -prune -exec rm -rf {} +
+                            FALLBACK_GRADLE_ARGS="${'$'}{FALLBACK_GRADLE_ARGS:-${'$'}{GRADLE_ARGS/--build-cache/--rerun-tasks}} -x ${'$'}WASM_OPT_TASK"
+
+                            if [ -z "${'$'}{TEST_RUNNER:-}" ]; then
+                                if [ -f "gradlew" ]; then TEST_RUNNER="./gradlew"; elif [ -f "build.gradle" ] || [ -f "build.gradle.kts" ]; then TEST_RUNNER="gradle"; fi
+                            fi
+
+                            if [ -n "${'$'}TEST_RUNNER" ] && run_gradle_with_429_retry "${'$'}TEST_RUNNER ${'$'}FALLBACK_GRADLE_ARGS"; then
+                                BUILD_SUCCESS=true
+                                echo "  [patcher] ✅ ${'$'}project_name: VALIDATION PASSED after excluding ${'$'}WASM_OPT_TASK"
+                                if [ "${'$'}RUN_TESTS" = true ]; then
+                                    if ${'$'}TEST_RUNNER tasks --all 2>/dev/null | grep -q "[:[:alnum:]]*test" ; then
+                                        echo "Build successful, now running tests: ${'$'}TEST_RUNNER test --no-daemon"
+                                        if ${'$'}TEST_RUNNER test --no-daemon >> "${'$'}REPORTS_DIR/${'$'}project_name-build.log" 2>&1; then
+                                            echo "✅ ${'$'}project_name: Tests passed"
+                                        else
+                                            echo "⚠️  ${'$'}project_name: Tests failed (but build passed)"
+                                        fi
+                                    fi
+                                else
+                                    echo "⏭️  ${'$'}project_name: assemble-only run — skipping tests (EAP_RUN_TESTS=false)"
+                                fi
+                            fi
+                        fi
+                    fi
                 fi
 
                 if [ "${'$'}BUILD_SUCCESS" = true ]; then
