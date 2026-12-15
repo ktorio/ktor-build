@@ -43,7 +43,7 @@ fun nativeFlakyExternalId(entry: NativeEntry): String = PROJECT_PREFIX + nativeF
 val FLAKY_TEST_BUILD_EXTERNAL_IDS: List<String> =
     listOf(FLAKY_TEST_BUILD_EXTERNAL_ID) + QUARANTINE_NATIVE_ENTRIES.map(::nativeFlakyExternalId)
 
-/** Root-level aggregate task (see `wireFlakyTestAggregationTasks` in `ktor`'s `FlakyTestsConfig.kt`) for [testTask]. */
+/** Root-level aggregate task (see `wireTagAggregationTasks` in `ktor`'s `FlakyTestsConfig.kt`) for [testTask]. */
 private fun flakyAggregateTask(testTask: String): String =
     ":flaky" + testTask.replaceFirstChar(Char::uppercase)
 

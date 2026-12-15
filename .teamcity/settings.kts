@@ -52,6 +52,11 @@ project {
     // DO NOT REMOVE
     params {
         param("teamcity.ui.settings.readOnly", "true")
+
+        // Read access to the private io.ktor.test.metadata Space packages repo (see
+        // dependency-resolution-management.settings.gradle.kts in ktor).
+        password("env.ORG_GRADLE_PROJECT_spaceUsername", value = "%space.packages.user%")
+        password("env.ORG_GRADLE_PROJECT_spaceToken", value = "%space.packages.secret%")
     }
 
     // TODO: Create narrow group of approvers not to spam to averyone with notifications
