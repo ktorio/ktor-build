@@ -47,10 +47,6 @@ val FLAKY_TEST_BUILD_EXTERNAL_IDS: List<String> =
 private fun flakyAggregateTask(testTask: String): String =
     ":flaky" + testTask.replaceFirstChar(Char::uppercase)
 
-// Required for the aggregate tasks to resolve: under `ktor`'s configuration-on-demand, an
-// unqualified root task only configures the root project, so the task wouldn't even be registered.
-private const val NO_CONFIGURE_ON_DEMAND = "--no-configure-on-demand"
-
 /**
  * Runs the quarantined tests that every other build skips, so they keep producing data instead of
  * going dark.
@@ -102,7 +98,7 @@ object CoreFlakyTestBuild : BuildType({
         gradle {
             name = "Run quarantined tests (JVM)"
             tasks = flakyAggregateTask("jvmTest")
-            gradleParams = "-PtestTags.include=flaky $NO_CONFIGURE_ON_DEMAND --continue " +
+            gradleParams = "-PtestTags.include=flaky --continue " +
                 "-Ptest.jdk=${JDKEntry.JavaLTS.version} $GradleParams"
             jdkHome = Env.JDK_LTS
             enableStacktrace = true
@@ -111,14 +107,14 @@ object CoreFlakyTestBuild : BuildType({
         gradle {
             name = "Run quarantined tests (JS, WasmJs)"
             tasks = "${flakyAggregateTask("jsNodeTest")} ${flakyAggregateTask("wasmJsNodeTest")}"
-            gradleParams = "-PtestTags.include=flaky $NO_CONFIGURE_ON_DEMAND -Penable-js-tests --continue $GradleParams"
+            gradleParams = "-PtestTags.include=flaky -Penable-js-tests --continue $GradleParams"
             setupDockerForJavaScriptTests(js)
         }
 
         gradle {
             name = "Run quarantined tests (Native)"
             tasks = flakyAggregateTask("linuxX64Test")
-            gradleParams = "-PtestTags.include=flaky $NO_CONFIGURE_ON_DEMAND --continue $GradleParams"
+            gradleParams = "-PtestTags.include=flaky --continue $GradleParams"
             jdkHome = Env.JDK_LTS
         }
     }
@@ -178,7 +174,7 @@ class CoreNativeFlakyTestBuild(private val entry: NativeEntry) : BuildType({
         gradle {
             name = "Run quarantined tests (${entry.targetTask(suffix = "Test")})"
             tasks = flakyAggregateTask(entry.targetTask(suffix = "Test"))
-            gradleParams = "-PtestTags.include=flaky $NO_CONFIGURE_ON_DEMAND --continue $GradleParams"
+            gradleParams = "-PtestTags.include=flaky --continue $GradleParams"
             jdkHome = Env.JDK_LTS
         }
     }
