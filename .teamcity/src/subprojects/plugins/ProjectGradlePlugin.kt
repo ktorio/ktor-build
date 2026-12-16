@@ -1,5 +1,6 @@
 package subprojects.plugins
 
+import dsl.*
 import jetbrains.buildServer.configs.kotlin.*
 import jetbrains.buildServer.configs.kotlin.buildSteps.*
 import jetbrains.buildServer.configs.kotlin.triggers.finishBuildTrigger
@@ -11,6 +12,9 @@ import subprojects.release.publishing.*
 
 private const val PublishPluginsToPluginPortal = ":plugin:publishPlugins"
 private const val PublishPluginsToSpace = ":plugin:publish"
+
+/** Set to the Ktor version from the version catalog if it isn't released yet. */
+private const val UnreleasedKtorVersion = "ktor.unreleasedVersion"
 
 object ProjectGradlePlugin : Project({
     id("ProjectKtorGradlePlugin")
@@ -89,6 +93,10 @@ object ProjectGradlePlugin : Project({
             agent(OS.Linux, hardwareCapacity = Agents.ANY)
         }
 
+        params {
+            param(UnreleasedKtorVersion, "")
+        }
+
         triggers {
             onChangeDefaultOrPullRequest()
         }
@@ -98,10 +106,18 @@ object ProjectGradlePlugin : Project({
         }
 
         steps {
+            script {
+                name = "Check Ktor is released"
+                scriptFile(
+                    "check_ktor_released.sh",
+                    suffix = "check_ktor_released '$UnreleasedKtorVersion' gradle/libs.versions.toml 'https://repo1.maven.org/maven2'",
+                )
+            }
             gradle {
                 name = "Run tests"
                 tasks = ":plugin:test test"
                 jdkHome = Env.JDK_LTS
+                conditions { equals(UnreleasedKtorVersion, "") }
             }
         }
     }
