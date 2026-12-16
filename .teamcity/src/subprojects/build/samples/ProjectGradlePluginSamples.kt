@@ -5,6 +5,7 @@ import jetbrains.buildServer.configs.kotlin.buildSteps.*
 import subprojects.*
 import subprojects.build.*
 import subprojects.build.core.*
+import subprojects.plugins.*
 
 data class BuildPluginSampleSettings(
     val projectName: String,
@@ -51,6 +52,8 @@ class BuildPluginSampleProject(sample: BuildPluginSampleSettings) : BuildType({
         agent(Agents.OS.Linux, hardwareCapacity = Agents.ANY)
     }
 
+    checkKtorReleased()
+
     steps {
         buildGradlePluginSample(sample.projectName)
     }
@@ -62,5 +65,6 @@ fun BuildSteps.buildGradlePluginSample(relativeDir: String) {
         tasks = "build"
         param("org.gradle.project.includeBuild", "samples/$relativeDir")
         workingDir = "."
+        whenKtorReleased()
     }
 }

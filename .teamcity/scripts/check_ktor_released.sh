@@ -1,10 +1,7 @@
 #!/bin/bash
 set -eo pipefail
 
-# Checks whether the Ktor version from the version catalog is in the Maven repository.
-# A project released together with Ktor, such as the Ktor Gradle plugin, refers to the new version before it is published,
-# and its build can't resolve Ktor until then.
-# Sets the parameter to the version if it isn't published yet, so the steps depending on Ktor can be skipped:
+# Sets the parameter to the Ktor version from the catalog if it isn't in the Maven repository yet:
 #   check_ktor_released <parameter> <version catalog> <Maven repository URL>
 check_ktor_released() {
     local parameter=$1 catalog=$2 repo_url=$3 version url code
