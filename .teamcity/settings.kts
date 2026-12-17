@@ -44,8 +44,6 @@ project {
     vcsRoot(VCSKtorGeneratorWebsite)
     vcsRoot(VCSPluginRegistry)
     vcsRoot(VCSKtorGeneratorBackend)
-    vcsRoot(VCSKtorBuildPlugins)
-    vcsRoot(VCSKtorBuildPluginsEAP)
 
     // DO NOT REMOVE
     params {
@@ -67,7 +65,6 @@ project {
     subProject(ProjectBenchmarks)
     subProject(ProjectRelease)
     subProject(ProjectPublishEAPToSpace)
-    subProject(ProjectBuildPluginSamples)
     subProject(ConsolidatedEAPValidation.createConsolidatedProject())
     subProject(ProjectPublishReleaseToSpace)
     subProject(PublishKotlinxHtml)

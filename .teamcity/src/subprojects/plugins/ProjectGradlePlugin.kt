@@ -9,8 +9,13 @@ import subprojects.build.*
 import subprojects.release.*
 import subprojects.release.publishing.*
 
-private const val PublishPluginsToPluginPortal = ":plugin:publishPlugins"
-private const val PublishPluginsToSpace = ":plugin:publish"
+private const val PublishPluginsToPluginPortal = ":ktor-gradle-plugin:publishPlugins"
+private const val PublishPluginsToSpace = ":ktor-gradle-plugin:publish"
+private const val NestedBuildGradleParams = "-p ktor-build-plugins -Pktorbuild.kotlinVersion=2.5.0"
+private val WaitForKtorMavenArtifacts = BuildType {
+    id("Ktor_KtorPublish_WaitForMavenArtifacts")
+    name = "Wait for Maven artifacts"
+}
 
 object ProjectGradlePlugin : Project({
     id("ProjectKtorGradlePlugin")
@@ -29,13 +34,22 @@ object ProjectGradlePlugin : Project({
     publishToPluginPortal(
         id = "PublishGradlePlugin",
         name = "Build and publish Ktor Gradle Plugin EAP to Gradle Plugin Portal",
-        gradleParams = "-PversionSuffix=eap-%build.counter%",
+        gradleParams = "$NestedBuildGradleParams -PeapVersion=%build.counter%",
     )
 
     val releasePlugin = publishToPluginPortal(
         id = "PublishGradlePluginRelease",
         name = "Build and publish Ktor Gradle Plugin Release to Gradle Plugin Portal",
+        gradleParams = "$NestedBuildGradleParams -PreleaseVersion=%dep.Ktor_KtorPublish_WaitForMavenArtifacts.releaseVersion%",
     )
+
+    releasePlugin.dependencies {
+        snapshot(WaitForKtorMavenArtifacts) {
+            onDependencyFailure = FailureAction.FAIL_TO_START
+            onDependencyCancel = FailureAction.CANCEL
+            reuseBuilds = ReuseBuilds.SUCCESSFUL
+        }
+    }
 
     releasePlugin.triggers {
         finishBuildTrigger {
@@ -48,7 +62,7 @@ object ProjectGradlePlugin : Project({
     publishToPluginPortal(
         id = "PublishGradlePluginBeta",
         name = "Build and publish Ktor Gradle Plugin Beta to Gradle Plugin Portal",
-        gradleParams = "-PversionSuffix=beta-%build.counter%",
+        gradleParams = "$NestedBuildGradleParams -PeapVersion=%build.counter%",
     )
 
     buildType {
@@ -56,7 +70,7 @@ object ProjectGradlePlugin : Project({
         name = "Build and publish Ktor Gradle EAP Plugin to Space Packages"
 
         vcs {
-            root(VCSKtorBuildPluginsEAP)
+            root(VCSCore)
         }
 
         requirements {
@@ -69,9 +83,15 @@ object ProjectGradlePlugin : Project({
 
         steps {
             gradle {
+                name = "Stage Ktor test dependencies to Maven Local"
+                tasks = "publishJvmAndCommonPublications"
+                gradleParams = "-Dktorbuild.publishToMavenLocal=true"
+                jdkHome = Env.JDK_LTS
+            }
+            gradle {
                 name = "Publish to Space Packages"
                 tasks = PublishPluginsToSpace
-                gradleParams = "-Pspace -PversionSuffix=eap-%build.counter%"
+                gradleParams = "$NestedBuildGradleParams -Pspace -PeapVersion=%build.counter%"
                 jdkHome = Env.JDK_LTS
             }
         }
@@ -82,7 +102,11 @@ object ProjectGradlePlugin : Project({
         name = "Test Ktor Gradle Plugin"
 
         vcs {
-            root(VCSKtorBuildPlugins)
+            root(VCSCore)
+        }
+
+        params {
+            param("env.PUBLISHING_URL", value = "")
         }
 
         requirements {
@@ -99,8 +123,15 @@ object ProjectGradlePlugin : Project({
 
         steps {
             gradle {
-                name = "Run tests"
-                tasks = ":plugin:test test"
+                name = "Publish Ktor test dependencies to Maven Local"
+                tasks = "publishJvmAndCommonPublications"
+                gradleParams = "-Dktorbuild.publishToMavenLocal=true"
+                jdkHome = Env.JDK_LTS
+            }
+            gradle {
+                name = "Run nested plugin test matrix"
+                tasks = ":ktor-compiler-plugin:allTests :ktor-gradle-plugin:test :ktor-gradle-plugin:allVersionedFunctionalTests"
+                gradleParams = NestedBuildGradleParams
                 jdkHome = Env.JDK_LTS
             }
         }
@@ -116,7 +147,7 @@ private fun Project.publishToPluginPortal(
     this.name = name
 
     vcs {
-        root(VCSKtorBuildPlugins)
+        root(VCSCore)
     }
 
     requirements {
@@ -128,11 +159,18 @@ private fun Project.publishToPluginPortal(
     }
 
     steps {
+        gradle {
+            this.name = "Stage Ktor test dependencies to Maven Local"
+            tasks = "publishJvmAndCommonPublications"
+            this.gradleParams = "-Dktorbuild.publishToMavenLocal=true"
+            jdkHome = Env.JDK_LTS
+        }
         prepareKeyFile(OS.Linux.name)
         gradle {
             this.name = "Publish"
             tasks = PublishPluginsToPluginPortal
             this.gradleParams = listOfNotNull(
+                NestedBuildGradleParams,
                 gradleParams,
                 GPG_DEFAULT_GRADLE_ARGS,
                 "--no-configuration-cache",
