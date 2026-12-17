@@ -1,6 +1,7 @@
 package subprojects.build.core
 
 import jetbrains.buildServer.configs.kotlin.*
+import jetbrains.buildServer.configs.kotlin.buildFeatures.*
 import jetbrains.buildServer.configs.kotlin.buildSteps.*
 import jetbrains.buildServer.configs.kotlin.triggers.*
 import subprojects.*
@@ -29,6 +30,17 @@ const val FLAKY_TEST_BUILD_EXTERNAL_ID = PROJECT_PREFIX + FLAKY_TEST_ID
  * so a macosArm64- or mingwX64-only flaky test is actually sampled instead of silently going dark.
  */
 val QUARANTINE_NATIVE_ENTRIES = listOf(NativeEntry.MacOSArm64, NativeEntry.MingwX64)
+
+private fun BuildType.quarantineBuildFeatures() {
+    features {
+        perfmon {}
+    }
+
+    failureConditions {
+        testFailure = false
+        executionTimeoutMin = 120
+    }
+}
 
 /** Relative TeamCity id of the per-OS native flaky build for [entry]. */
 private fun nativeFlakyId(entry: NativeEntry): String = "${FLAKY_TEST_ID}_${entry.id}".toId()
@@ -119,7 +131,7 @@ object CoreFlakyTestBuild : BuildType({
         }
     }
 
-    defaultBuildFeatures()
+    quarantineBuildFeatures()
 })
 
 /**
@@ -179,5 +191,5 @@ class CoreNativeFlakyTestBuild(private val entry: NativeEntry) : BuildType({
         }
     }
 
-    defaultBuildFeatures()
+    quarantineBuildFeatures()
 })
