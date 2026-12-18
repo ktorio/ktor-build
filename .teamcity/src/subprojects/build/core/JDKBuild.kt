@@ -37,11 +37,7 @@ class JDKBuild(
         }
         artifacts(jvmCompileBuild) {
             buildRule = sameChainOrLastFinished()
-            artifactRules = formatArtifacts(
-                "+:jvm-build.zip!** => .",
-                // Restored by the configuration cache together with its entries
-                *configurationCacheRules.map { "-:jvm-build.zip!$it/**" }.toTypedArray(),
-            )
+            artifactRules = "jvm-build.zip!** => ."
         }
     }
 
