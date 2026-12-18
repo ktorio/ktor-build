@@ -9,16 +9,36 @@ private val cacheRedirectorScript = initScripts.getValue(cacheRedirectorScriptNa
 
 private const val mavenCentralMirror = "https://cache-redirector.jetbrains.com/repo.maven.apache.org/maven2"
 
-/** Maven settings using cache-redirector as the Maven Central mirror. */
+/**
+ * Maven settings resolving from cache-redirector before Maven Central.
+ *
+ * Note: It is a repository of a profile rather than a mirror, so that Maven falls back to Central
+ * for artifacts not found in the cache-redirector.
+ */
 private val mavenSettings = """
     <settings>
-      <mirrors>
-        <mirror>
+      <profiles>
+        <profile>
           <id>cache-redirector</id>
-          <mirrorOf>central</mirrorOf>
-          <url>$mavenCentralMirror</url>
-        </mirror>
-      </mirrors>
+          <repositories>
+            <repository>
+              <id>cache-redirector</id>
+              <url>$mavenCentralMirror</url>
+              <snapshots><enabled>false</enabled></snapshots>
+            </repository>
+          </repositories>
+          <pluginRepositories>
+            <pluginRepository>
+              <id>cache-redirector</id>
+              <url>$mavenCentralMirror</url>
+              <snapshots><enabled>false</enabled></snapshots>
+            </pluginRepository>
+          </pluginRepositories>
+        </profile>
+      </profiles>
+      <activeProfiles>
+        <activeProfile>cache-redirector</activeProfile>
+      </activeProfiles>
     </settings>
 """.trimIndent()
 

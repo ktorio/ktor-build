@@ -2,6 +2,7 @@ import org.gradle.api.Project
 import org.gradle.api.artifacts.dsl.RepositoryHandler
 import org.gradle.api.artifacts.repositories.IvyArtifactRepository
 import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+import org.gradle.api.initialization.resolve.RepositoriesMode
 import java.net.URI
 
 // Redirects repository URLs through JetBrains cache-redirector service (https://cache-redirector.jetbrains.com).
@@ -45,11 +46,46 @@ fun String.maybeRedirect(): String {
 
 fun URI.maybeRedirect(): URI = URI(toString().maybeRedirect())
 
+// Fallback repositories are recognized by name and not redirected
+val fallbackMarker = "[fallback]"
+
+val originalUrls = mutableMapOf<MavenArtifactRepository, URI>()
+
 fun RepositoryHandler.redirect() = configureEach {
-    when (this) {
-        is MavenArtifactRepository -> url = url.maybeRedirect()
-        is IvyArtifactRepository -> @Suppress("SENSELESS_COMPARISON") if (url != null) {
-            url = url.maybeRedirect()
+    if (!name.endsWith(fallbackMarker)) {
+        when (this) {
+            is MavenArtifactRepository -> {
+                val originalUrl = url
+                url = originalUrl.maybeRedirect()
+                if (url != originalUrl) originalUrls[this] = originalUrl
+            }
+            is IvyArtifactRepository -> @Suppress("SENSELESS_COMPARISON") if (url != null) {
+                url = url.maybeRedirect()
+            }
+        }
+    }
+}
+
+/**
+ * Cache-redirector can answer "not found" for hours after an artifact is published, so we add original
+ * repositories as a fallback.
+ * Should be called after the repositories are declared, so that the originals are asked only for what
+ * no other repository has.
+ */
+fun RepositoryHandler.addFallbacks() {
+    for (repository in filterIsInstance<MavenArtifactRepository>()) {
+        val originalUrl = originalUrls[repository] ?: continue
+        val sources = repository.metadataSources
+        maven {
+            name = "${repository.name} $fallbackMarker"
+            url = originalUrl
+            // Replaces the default sources
+            metadataSources {
+                if (sources.isMavenPomEnabled) mavenPom()
+                if (sources.isGradleMetadataEnabled) gradleMetadata()
+                if (sources.isArtifactEnabled) artifact()
+                if (sources.isIgnoreGradleMetadataRedirectionEnabled) ignoreGradleMetadataRedirection()
+            }
         }
     }
 }
@@ -67,6 +103,18 @@ gradle.beforeSettings {
     pluginManagement.repositories.redirect()
     dependencyResolutionManagement.repositories.redirect()
     buildscript.repositories.redirect()
+}
+
+gradle.settingsEvaluated {
+    pluginManagement.repositories.addFallbacks()
+    dependencyResolutionManagement.repositories.addFallbacks()
+
+    // The other modes ignore project repositories and report every one that is added
+    if (dependencyResolutionManagement.repositoriesMode.get() == RepositoriesMode.PREFER_PROJECT) {
+        gradle.projectsEvaluated {
+            rootProject.allprojects { repositories.addFallbacks() }
+        }
+    }
 }
 
 gradle.beforeProject {
