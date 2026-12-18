@@ -5,7 +5,6 @@ import jetbrains.buildServer.configs.kotlin.*
 import jetbrains.buildServer.configs.kotlin.buildFeatures.*
 import jetbrains.buildServer.configs.kotlin.buildSteps.*
 import subprojects.*
-import subprojects.build.core.*
 import kotlin.io.path.*
 
 /** Versions of the Gradle user home published by [GradleEnvironment]. */
@@ -70,7 +69,9 @@ class GradleEnvironment(
         }
     }
 
-    artifactRules = platform.artifactRules(versions)
+    artifactRules {
+        with(platform) { userHomeArchives(versions) }
+    }
     publishArtifacts = PublishMode.SUCCESSFUL
 
     requirements {
@@ -233,7 +234,7 @@ private sealed interface EnvironmentPlatform {
 
     /** Packs the user home after [version] is prepared, so later steps don't change the archive. */
     fun BuildSteps.packGradleUserHome(version: GradleUserHome)
-    fun artifactRules(versions: Set<GradleUserHome>): String
+    fun ArtifactRulesScope.userHomeArchives(versions: Set<GradleUserHome>)
 
     /** Runs [prepare] for each of [preparedBranches] of [repo] checked out, then packs the [version] of the user home, if it is in [versions]. */
     fun BuildSteps.prepareGradleUserHome(
@@ -376,10 +377,12 @@ private object UnixPlatform : EnvironmentPlatform {
     private fun unpackedCopy(version: GradleUserHome) = "$archivesDir/${version.artifact}.unpacked"
 
     // An agent has either the archive or the copy. TeamCity reports the other path as not found and continues.
-    override fun artifactRules(versions: Set<GradleUserHome>) = formatArtifacts(
-        *versions.map { "$archivesDir/${it.artifact}" }.toTypedArray(),
-        *versions.map { "+:${unpackedCopy(it)}/** => ${it.artifact}" }.toTypedArray(),
-    )
+    override fun ArtifactRulesScope.userHomeArchives(versions: Set<GradleUserHome>) {
+        for (version in versions) {
+            +"$archivesDir/${version.artifact}"
+            destination(version.artifact) { +"${unpackedCopy(version)}/**" }
+        }
+    }
 }
 
 private object WindowsPlatform : EnvironmentPlatform {
@@ -421,8 +424,12 @@ private object WindowsPlatform : EnvironmentPlatform {
     // zstd is not installed on Windows agents, so the user home is packed by TeamCity.
     override fun BuildSteps.packGradleUserHome(version: GradleUserHome) = Unit
 
-    override fun artifactRules(versions: Set<GradleUserHome>) = formatArtifacts(
-        *versions.map { "+:%env.GRADLE_USER_HOME%/** => ${it.artifact}" }.toTypedArray(),
-        "-:%env.GRADLE_USER_HOME%/daemon/**",
-    )
+    override fun ArtifactRulesScope.userHomeArchives(versions: Set<GradleUserHome>) {
+        for (version in versions) {
+            destination(version.artifact) {
+                +"%env.GRADLE_USER_HOME%/**"
+                -"%env.GRADLE_USER_HOME%/daemon/**"
+            }
+        }
+    }
 }

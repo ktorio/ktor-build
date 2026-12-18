@@ -395,7 +395,7 @@ class LibraryTest {
 
             assertEquals(listOf("gradle-user-home-full.tar.zst"), archives.listDirectoryEntries().map { it.name })
             assertTrue((archives / "gradle-user-home-full.tar.zst").fileSize() > 0)
-            assertTrue("%system.teamcity.build.tempDir%/gradle-user-home-full.tar.zst" in linuxEnvironment.artifactRules.lines())
+            assertTrue("+:%system.teamcity.build.tempDir%/gradle-user-home-full.tar.zst" in linuxEnvironment.artifactRules.lines())
         } finally {
             parent.toFile().deleteRecursively()
         }
