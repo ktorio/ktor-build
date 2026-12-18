@@ -39,6 +39,13 @@ class JvmCompileBuild(private val repo: KtorRepository) : BuildType({
             -"**/caches/**"
             -"**/build/**/*.lock"
             -"**/reports/**"
+            // Test builds restore these with the configuration cache together with its entries
+            configurationCacheRules.forEach { -"$it/**" }
+            // Execution history of included builds describes their outputs in this build and
+            // Gradle doesn't load tasks from the build cache when outputs differ from the history.
+            -"build-logic/.gradle/**"
+            -"build-settings-logic/.gradle/**"
+            -"ktor-test-server/.gradle/**"
         }
     }
     publishArtifacts = PublishMode.SUCCESSFUL
