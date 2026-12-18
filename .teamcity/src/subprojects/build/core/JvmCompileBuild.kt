@@ -32,13 +32,15 @@ class JvmCompileBuild(private val repo: KtorRepository) : BuildType({
         }
     }
 
-    artifactRules = formatArtifacts(
-        "+:**/build/** => jvm-build.zip",
-        "+:**/.gradle/** => jvm-build.zip",
-        "-:**/caches/**",
-        "-:**/build/**/*.lock",
-        "-:**/reports/**",
-    )
+    artifactRules {
+        destination("jvm-build.zip") {
+            +"**/build/**"
+            +"**/.gradle/**"
+            -"**/caches/**"
+            -"**/build/**/*.lock"
+            -"**/reports/**"
+        }
+    }
     publishArtifacts = PublishMode.SUCCESSFUL
 
     defaultBuildFeatures()
