@@ -16,6 +16,7 @@ object ProjectHttpArenaTests : Project({
 
     HttpArenaBenchmarksTest()
     HttpArenaComplianceTest()
+    HttpArenaResilienceTest()
 })
 
 internal fun BuildSteps.setupArenaHost() {
