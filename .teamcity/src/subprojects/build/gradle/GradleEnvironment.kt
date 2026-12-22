@@ -170,6 +170,9 @@ private fun ParametrizedWithType.setupGradleParams() {
     // Kotlin/Native moves its bundle here from the user home, which is fast only on the same disk.
     // Inside the user home, the installation is packed into the environment, so builds don't install it again.
     param("env.KONAN_DATA_DIR", "%teamcity.agent.work.dir%/$USER_HOME_NAME/konan")
+    // A static value to detect CI rather than TEAMCITY_VERSION, whose value changes with every TeamCity update
+    // and invalidates the configuration cache. Not set for the whole project, as other tools react to it too.
+    param("env.CI", "true")
 }
 
 /**
