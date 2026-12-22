@@ -10,6 +10,8 @@
 // Local changes, to apply again when updating this copy:
 // - Region "Reporting of cached test results (Ktor)"
 // - Region "Test retry support (Ktor, restored from TeamCity's script)"
+// - Removed the TeamCity agent's jar from the script classpath (the `initscript` block) with its only use,
+//   `extractComparisonFailureWithComparisonFailureUtil`. The jar changes with every TeamCity update.
 
 import groovy.transform.CompileStatic
 import org.gradle.api.flow.*
@@ -45,16 +47,6 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentMap
 import java.util.concurrent.atomic.AtomicLong
 import java.util.regex.Pattern
-
-initscript {
-  dependencies {
-    def initScriptClasspath = System.getenv("TEAMCITY_INIT_SCRIPT_CLASSPATH")
-    if (initScriptClasspath != null && !initScriptClasspath.trim().isEmpty()) {
-      logger.info "Init script classpath: ${initScriptClasspath}"
-      classpath files(initScriptClasspath.split(File.pathSeparator))
-    }
-  }
-}
 
 @CompileStatic
 class Constants {
@@ -1508,9 +1500,6 @@ class WrappedException extends Exception {
     Map.Entry<String, String> comparisonFailure = extractComparisonFailureFromGradleDetails(failureDetails)
     if (comparisonFailure != null) return comparisonFailure
 
-    comparisonFailure = extractComparisonFailureWithComparisonFailureUtil(th)
-    if (comparisonFailure != null) return comparisonFailure
-
     String actual = getFieldValue(th, 'fActual')
     String expected = getFieldValue(th, 'fExpected')
     if (actual != null && expected != null) return new AbstractMap.SimpleEntry<String, String>(actual, expected)
@@ -1538,24 +1527,6 @@ class WrappedException extends Exception {
 
   private static String contentOrValue(byte[] content, String value) {
     return content != null ? new String(content, StandardCharsets.UTF_8) : value
-  }
-
-  private static Map.Entry<String, String> extractComparisonFailureWithComparisonFailureUtil(Throwable th) {
-    try {
-      Class<?> utilClass = Class.forName('jetbrains.buildServer.ComparisonFailureUtil')
-      Method method = utilClass.getMethod("extractComparisonFailure", Throwable)
-      Object cfd = method.invoke(null, th)
-      if (cfd != null) {
-        Method getActual = cfd.getClass().getMethod("getActual")
-        Method getExpected = cfd.getClass().getMethod("getExpected")
-        Object actual = getActual.invoke(cfd)
-        Object expected = getExpected.invoke(cfd)
-        if (actual != null && expected != null) {
-          return new AbstractMap.SimpleEntry<String, String>(actual.toString(), expected.toString())
-        }
-      }
-    } catch (Throwable ignored) { }
-    return null
   }
 
   private static Map.Entry<String, String> parseComparison(String msg, String start, String separator, String end) {
