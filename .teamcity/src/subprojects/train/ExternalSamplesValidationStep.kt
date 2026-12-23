@@ -611,6 +611,17 @@ EOF
                     if [ -n "${'$'}LATEST_KSP" ]; then
                         sed -i -E "s@^([[:space:]]*ksp[[:space:]]*=[[:space:]]*[\"'])[^\"']+([\"'])@\1${'$'}LATEST_KSP\2@g" "${'$'}toml"
                     fi
+
+                    perl -i -ne '
+                        if (/^\[/) { %seen = (); print; next }
+                        if (/^\s*([A-Za-z0-9_.-]+)\s*=/) {
+                            if (${'$'}seen{${'$'}1}++) {
+                                print "# [eap-patch] duplicate catalog key removed: ${'$'}_";
+                                next;
+                            }
+                        }
+                        print;
+                    ' "${'$'}toml"
                 done < <(find . -name "libs.versions.toml" -type f -not -path "*/build/*" -not -path "*/.gradle/*" -print0)
 
                 # Run validation (build/test)
