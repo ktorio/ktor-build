@@ -41,6 +41,8 @@ fun Project.HttpArenaBenchmarksTest() {
             )
             param("env.HTTPARENA_TESTS", "%httparena.tests%")
             param("env.RUNS", "5")
+            param("env.COOLDOWN_TEST", "3")
+            param("env.COOLDOWN_RUN", "3")
         }
     }
 }
