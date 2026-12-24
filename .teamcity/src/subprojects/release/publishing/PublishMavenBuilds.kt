@@ -58,6 +58,14 @@ class PublishJvmToMavenBuild(private val repo: KtorRepository) : BuildType({
     usePublishingGradleEnvironment(Agents.OS.Linux, hardwareCapacity = Agents.LARGE, repo = repo)
     steps {
         publish(JVM_AND_COMMON_PUBLISH_TASK)
+        publishWithSuffix(
+            gradleTasks = listOf(
+                ":ktor-compiler-plugin:publish",
+                ":ktor-gradle-plugin:publish",
+            ),
+            gradleParams = "-p ktor-build-plugins -Pktorbuild.kotlinVersion=2.5.0",
+            stepSuffix = " (Ktor plugins)",
+        )
     }
 })
 
@@ -195,8 +203,26 @@ fun BuildSteps.publish(
     gradleParams: String = GPG_DEFAULT_GRADLE_ARGS,
     os: String = "",
 ) {
+    publishInternal(gradleTasks, gradleParams, os, "")
+}
+
+fun BuildSteps.publishWithSuffix(
+    gradleTasks: List<String>,
+    gradleParams: String = GPG_DEFAULT_GRADLE_ARGS,
+    os: String = "",
+    stepSuffix: String,
+) {
+    publishInternal(gradleTasks.joinToString(" "), gradleParams, os, stepSuffix)
+}
+
+private fun BuildSteps.publishInternal(
+    gradleTasks: String,
+    gradleParams: String,
+    os: String,
+    stepSuffix: String,
+) {
     script {
-        name = "Validate release version (Windows)"
+        name = "Validate release version (Windows)$stepSuffix"
         conditions { isWindows() }
         scriptContent = """
             echo $releaseVersion| findstr /R /C:"^[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*" >nul
@@ -207,7 +233,7 @@ fun BuildSteps.publish(
         """.trimIndent()
     }
     script {
-        name = "Validate release version"
+        name = "Validate release version$stepSuffix"
         conditions { isNotWindows() }
         scriptContent = """
             #!/bin/bash
@@ -218,12 +244,12 @@ fun BuildSteps.publish(
             fi
         """.trimIndent()
     }
-    prepareKeyFile(os)
+    prepareKeyFile(os, stepSuffix)
     gradle {
-        name = "Publish"
+        name = "Publish$stepSuffix"
         tasks = "$gradleTasks -PreleaseVersion=$releaseVersion %gradle_params% $gradleParams " +
             "--info --stacktrace -Porg.gradle.internal.network.retry.max.attempts=100000"
         jdkHome = Env.JDK_LTS
     }
-    cleanupKeyFile(os)
+    cleanupKeyFile(os, stepSuffix)
 }
