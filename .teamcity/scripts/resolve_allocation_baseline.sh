@@ -52,6 +52,17 @@ if [[ "$branch" == "main" || "$branch" =~ ^release/[0-9]+\.x$ ]]; then
     exit
 fi
 
+case "$branch" in
+    # The Qodana fixture branch is re-pinned to release/3.x by merging the release head over
+    # the old fixture lineage. First-parent ancestry is then equally close to every baseline
+    # (the 2024 fork point is the shared common ancestor), so resolve the baseline explicitly.
+    qodana-ide-analysis-test) baseline="release-3.x" ;;
+esac
+if [[ -n "$baseline" ]]; then
+    reportBaseline "$baseline" "$branch"
+    exit
+fi
+
 baselineRoot="ktor-benchmarks/allocation-benchmark/allocations"
 candidateBaselines=()
 refspecs=()
