@@ -37,7 +37,7 @@ class PublicationCheckBuild(private val repo: KtorRepository) : BuildType({
     steps {
         gradle {
             name = "Check ABI"
-            tasks = "apiCheck"
+            tasks = "checkKotlinAbi"
             gradleParams = "$GradleParams"
             jdkHome = Env.JDK_LTS
         }

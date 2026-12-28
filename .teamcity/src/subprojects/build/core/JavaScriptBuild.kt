@@ -44,7 +44,7 @@ class JavaScriptBuild(
         }
         gradle {
             name = "Test Js"
-            tasks = "cleanJsTest jsTest -x:ktor-client:ktor-client-plugins:ktor-client-auth:jsBrowserTest"
+            tasks = "cleanJsTest jsTest -x:ktor-client-auth:jsBrowserTest"
             gradleParams = "-Penable-js-tests --continue $commonGradleParams"
         }
     }

@@ -5,6 +5,8 @@ import jetbrains.buildServer.configs.kotlin.buildSteps.*
 import jetbrains.buildServer.configs.kotlin.vcs.*
 import org.junit.Test
 import subprojects.*
+import subprojects.benchmarks.BuildKtorForBenchmarks
+import subprojects.build.*
 import subprojects.build.core.*
 import subprojects.build.gradle.*
 import subprojects.release.*
@@ -54,6 +56,24 @@ class LibraryTest {
             val ids = build.dependencyIds()
             assertTrue(ids.none { it in coreEnvironments }, "${build.name}: $ids")
         }
+    }
+
+    @Test
+    fun `Ktor core task names match current main and release layouts`() {
+        val publication = PublicationCheckBuild(repo)
+        fun BuildType.gradleStep(name: String) = steps.items.filterIsInstance<GradleBuildStep>()
+            .single { it.name == name }
+
+        assertEquals("checkKotlinAbi", publication.gradleStep("Check ABI").tasks)
+
+        val javascript = JavaScriptBuild(js, repo).gradleStep("Test Js")
+        assertTrue(":ktor-client-auth:jsBrowserTest" in requireNotNull(javascript.tasks))
+
+        val wasm = WasmJsBuild(js, repo).gradleStep("Test Wasm Js")
+        assertTrue(":ktor-client-auth:wasmJsBrowserTest" in requireNotNull(wasm.tasks))
+
+        val benchmarkPublish = BuildKtorForBenchmarks.steps.items.filterIsInstance<GradleBuildStep>().single()
+        assertEquals(JVM_AND_COMMON_LOCAL_PUBLISH_TASKS, benchmarkPublish.tasks)
     }
 
     @Test

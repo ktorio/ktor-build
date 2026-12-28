@@ -43,7 +43,7 @@ class WasmJsBuild(
         }
         gradle {
             name = "Test Wasm Js"
-            tasks = "cleanWasmJsTest wasmJsTest -x:ktor-client:ktor-client-plugins:ktor-client-auth:wasmJsBrowserTest"
+            tasks = "cleanWasmJsTest wasmJsTest -x:ktor-client-auth:wasmJsBrowserTest"
             gradleParams = "--continue -Penable-js-tests $commonGradleParams"
         }
     }
