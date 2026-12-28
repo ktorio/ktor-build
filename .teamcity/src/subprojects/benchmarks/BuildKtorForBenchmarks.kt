@@ -15,7 +15,7 @@ import subprojects.build.defaultBuildFeatures
 import subprojects.build.gradle.GradleUserHome
 import subprojects.build.gradle.useGradleEnvironment
 import subprojects.release.publishing.EXCLUDE_DOKA_GENERATION
-import subprojects.release.publishing.JVM_AND_COMMON_PUBLISH_TASK
+import subprojects.release.publishing.JVM_AND_COMMON_LOCAL_PUBLISH_TASKS
 
 internal const val MAVEN_LOCAL_PATH = "%system.teamcity.build.checkoutDir%/ktor-repository"
 
@@ -53,7 +53,7 @@ internal object BuildKtorForBenchmarks : BuildType({
             )
         }
         gradle {
-            tasks = JVM_AND_COMMON_PUBLISH_TASK
+            tasks = JVM_AND_COMMON_LOCAL_PUBLISH_TASKS
             gradleParams = "$EXCLUDE_DOKA_GENERATION " +
                 "-PreleaseVersion=%build.number% " +
                 // Dependencies for native source sets are declared in build scripts even if native targets are disabled

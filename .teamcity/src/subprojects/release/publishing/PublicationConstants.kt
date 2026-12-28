@@ -1,6 +1,7 @@
 package subprojects.release.publishing
 
 internal const val JVM_AND_COMMON_PUBLISH_TASK = "publishJvmAndCommonPublications"
+internal const val JVM_AND_COMMON_LOCAL_PUBLISH_TASKS = "publishJvmPublicationToMavenLocal publishKotlinMultiplatformPublicationToMavenLocal"
 internal const val JS_PUBLISH_TASK = "publishJsPublications"
 internal const val LINUX_PUBLISH_TASK = "publishLinuxPublications"
 internal const val WINDOWS_PUBLISH_TASK = "publishWindowsPublications"
