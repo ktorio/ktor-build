@@ -59,21 +59,74 @@ class LibraryTest {
     }
 
     @Test
-    fun `Ktor core task names match current main and release layouts`() {
+    fun `Ktor core builds resolve branch specific tasks before running Gradle`() {
         val publication = PublicationCheckBuild(repo)
         fun BuildType.gradleStep(name: String) = steps.items.filterIsInstance<GradleBuildStep>()
             .single { it.name == name }
 
-        assertEquals("checkKotlinAbi", publication.gradleStep("Check ABI").tasks)
+        assertEquals("%$KTOR_ABI_CHECK_TASK%", publication.gradleStep("Check ABI").tasks)
 
-        val javascript = JavaScriptBuild(js, repo).gradleStep("Test Js")
-        assertTrue(":ktor-client-auth:jsBrowserTest" in requireNotNull(javascript.tasks))
+        val javascript = JavaScriptBuild(js, repo)
+        assertEquals("cleanJsTest jsTest -x%$KTOR_CLIENT_AUTH_PROJECT%:jsBrowserTest", javascript.gradleStep("Test Js").tasks)
 
-        val wasm = WasmJsBuild(js, repo).gradleStep("Test Wasm Js")
-        assertTrue(":ktor-client-auth:wasmJsBrowserTest" in requireNotNull(wasm.tasks))
+        val wasm = WasmJsBuild(js, repo)
+        assertEquals("cleanWasmJsTest wasmJsTest -x%$KTOR_CLIENT_AUTH_PROJECT%:wasmJsBrowserTest", wasm.gradleStep("Test Wasm Js").tasks)
+
+        for (build in listOf(publication, javascript, wasm)) {
+            val selectorIndex = build.steps.items.indexOfFirst { it.name == "Select Ktor Gradle tasks" }
+            val gradleIndex = build.steps.items.indexOfFirst { it is GradleBuildStep }
+            assertTrue(selectorIndex >= 0 && selectorIndex < gradleIndex, build.name)
+            assertEquals("", build.params.params.single { it.name == "teamcity.pullRequest.targetBranch" }.value)
+            assertEquals("checkKotlinAbi", build.params.params.single { it.name == KTOR_ABI_CHECK_TASK }.value)
+            assertEquals(":ktor-client-auth", build.params.params.single { it.name == KTOR_CLIENT_AUTH_PROJECT }.value)
+            assertEquals(publication.script("Select Ktor Gradle tasks"), build.script("Select Ktor Gradle tasks"))
+        }
 
         val benchmarkPublish = BuildKtorForBenchmarks.steps.items.filterIsInstance<GradleBuildStep>().single()
         assertEquals(JVM_AND_COMMON_LOCAL_PUBLISH_TASKS, benchmarkPublish.tasks)
+    }
+
+    @Test
+    fun `task selector handles direct builds and PR targets for all supported branches`() {
+        val selector = PublicationCheckBuild(repo).script("Select Ktor Gradle tasks")
+        val scriptFile = createTempFile(suffix = ".sh")
+        scriptFile.writeText(selector)
+        try {
+            fun checkSelection(buildBranch: String, targetBranch: String?, qodana: Boolean) {
+                val process = ProcessBuilder("bash", scriptFile.toString()).redirectErrorStream(true)
+                    .apply {
+                        environment()["KTOR_BUILD_BRANCH"] = buildBranch
+                        environment().remove("KTOR_PR_TARGET_BRANCH")
+                        if (targetBranch != null) environment()["KTOR_PR_TARGET_BRANCH"] = targetBranch
+                    }.start()
+                val output = process.inputStream.bufferedReader().readText()
+                assertEquals(0, process.waitFor(), output)
+                val abi = if (qodana) "apiCheck" else "checkKotlinAbi"
+                val auth = if (qodana) ":ktor-client:ktor-client-plugins:ktor-client-auth" else ":ktor-client-auth"
+                assertEquals(
+                    listOf(
+                        "##teamcity[setParameter name='$KTOR_ABI_CHECK_TASK' value='$abi']",
+                        "##teamcity[setParameter name='$KTOR_CLIENT_AUTH_PROJECT' value='$auth']",
+                    ),
+                    output.lines().filter { it.startsWith("##teamcity[") },
+                    "build=$buildBranch target=$targetBranch\n$output",
+                )
+            }
+
+            for (branch in listOf("main", "release/3.x", "qodana-ide-analysis-test")) {
+                val qodana = branch == "qodana-ide-analysis-test"
+                for (ref in listOf(branch, "refs/heads/$branch")) {
+                    checkSelection(ref, null, qodana)
+                    checkSelection(ref, "", qodana)
+                    checkSelection("pull/6151", ref, qodana)
+                }
+            }
+            checkSelection("qodana-ide-analysis-test", "refs/heads/main", false)
+            checkSelection("<default>", "", false)
+            checkSelection("feature/qodana-ide-analysis-test", null, false)
+        } finally {
+            scriptFile.deleteIfExists()
+        }
     }
 
     @Test

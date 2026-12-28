@@ -33,11 +33,12 @@ class PublicationCheckBuild(private val repo: KtorRepository) : BuildType({
     useGradleEnvironment(NativeEntry.MacOSArm64, GradleUserHome.Full, repo = repo)
     cancelPreviousBuilds()
     enableRustForRelevantChanges(NativeEntry.MacOSArm64.os)
+    useBranchAwareKtorTasks()
 
     steps {
         gradle {
             name = "Check ABI"
-            tasks = "checkKotlinAbi"
+            tasks = "%$KTOR_ABI_CHECK_TASK%"
             gradleParams = "$GradleParams"
             jdkHome = Env.JDK_LTS
         }

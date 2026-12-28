@@ -32,6 +32,7 @@ class JavaScriptBuild(
     cancelPreviousBuilds()
 
     runInContainer(jsEntry)
+    useBranchAwareKtorTasks()
 
     steps {
         val commonGradleParams = "--info $GradleParams"
@@ -44,7 +45,7 @@ class JavaScriptBuild(
         }
         gradle {
             name = "Test Js"
-            tasks = "cleanJsTest jsTest -x:ktor-client-auth:jsBrowserTest"
+            tasks = "cleanJsTest jsTest -x%$KTOR_CLIENT_AUTH_PROJECT%:jsBrowserTest"
             gradleParams = "-Penable-js-tests --continue $commonGradleParams"
         }
     }

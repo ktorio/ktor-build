@@ -31,6 +31,7 @@ class WasmJsBuild(
     cancelPreviousBuilds()
 
     runInContainer(jsEntry)
+    useBranchAwareKtorTasks()
 
     steps {
         val commonGradleParams = "--info $GradleParams"
@@ -43,7 +44,7 @@ class WasmJsBuild(
         }
         gradle {
             name = "Test Wasm Js"
-            tasks = "cleanWasmJsTest wasmJsTest -x:ktor-client-auth:wasmJsBrowserTest"
+            tasks = "cleanWasmJsTest wasmJsTest -x%$KTOR_CLIENT_AUTH_PROJECT%:wasmJsBrowserTest"
             gradleParams = "--continue -Penable-js-tests $commonGradleParams"
         }
     }
