@@ -24,7 +24,7 @@ object VersionResolutionStep {
                 #!/bin/bash
             
                 echo "=== Step 1: Version Resolution ==="
-                echo "Fetching latest EAP versions for Ktor framework, compiler plugin, and Kotlin"
+                echo "Fetching latest EAP versions for Ktor framework and Kotlin"
 
                 mkdir -p version-resolution-reports
 
@@ -121,25 +121,10 @@ object VersionResolutionStep {
                     echo "##teamcity[setParameter name='env.KTOR_VERSION' value='${'$'}KTOR_VERSION']"
                     echo "##teamcity[setParameter name='env.KTOR_PR_TARGETS' value='${'$'}CHANGED_SETS']"
 
-                    echo "Fetching latest Ktor Gradle plugin EAP version (build tooling; not built from the PR)..."
-                    if KTOR_PLUGIN_METADATA=$(curl "${'$'}{CURL_FLAGS[@]}" "${EapConstants.KTOR_COMPILER_PLUGIN_METADATA_URL}"); then
-                        KTOR_COMPILER_PLUGIN_VERSION=$(echo "${'$'}KTOR_PLUGIN_METADATA" \
-                            | grep -oE "<version>[^<]+</version>" \
-                            | sed -E 's#</?version>##g' \
-                            | grep -E '^[0-9]+\.[0-9]+\.[0-9]+-eap-[0-9]+${'$'}' \
-                            | grep -vE -- "(-SNAPSHOT|SNAPSHOT)" \
-                            | grep -vE -- "(^|[-.])openapi(${'$'}|[-.])" \
-                            | sort -V \
-                            | tail -1 || true)
-                    fi
-                    if [ -n "${'$'}KTOR_COMPILER_PLUGIN_VERSION" ]; then
-                        echo "✅ Using Ktor Gradle plugin EAP version: ${'$'}KTOR_COMPILER_PLUGIN_VERSION"
-                        echo "##teamcity[setParameter name='env.KTOR_COMPILER_PLUGIN_VERSION' value='${'$'}KTOR_COMPILER_PLUGIN_VERSION']"
-                        VERSION_REPORT="${'$'}VERSION_REPORT- Ktor Compiler Plugin: ${'$'}KTOR_COMPILER_PLUGIN_VERSION (EAP; build tooling, not from PR)\n"
-                    else
-                        echo "⚠️  Could not resolve a Ktor Gradle plugin EAP version — samples will keep their declared plugin version."
-                        VERSION_REPORT="${'$'}VERSION_REPORT- Ktor Compiler Plugin: UNRESOLVED (samples keep declared version)\n"
-                    fi
+                    KTOR_COMPILER_PLUGIN_VERSION="${'$'}KTOR_VERSION"
+                    echo "✅ Ktor Gradle plugin version follows Ktor: ${'$'}KTOR_COMPILER_PLUGIN_VERSION"
+                    echo "##teamcity[setParameter name='env.KTOR_COMPILER_PLUGIN_VERSION' value='${'$'}KTOR_COMPILER_PLUGIN_VERSION']"
+                    VERSION_REPORT="${'$'}VERSION_REPORT- Ktor Gradle Plugin: ${'$'}KTOR_COMPILER_PLUGIN_VERSION (from Ktor source)\n"
 
                     # Prefer the Kotlin version the PR sources build with, for metadata compatibility.
                     if [ -f ktor/gradle/libs.versions.toml ]; then
@@ -151,7 +136,7 @@ object VersionResolutionStep {
                         fi
                     fi
                 else
-                    echo "Fetching latest EAP versions for Ktor framework, compiler plugin, and Kotlin"
+                    echo "Fetching latest EAP versions for Ktor framework and Kotlin"
 
                     # Fetch Ktor Framework EAP version
                     echo "Fetching Ktor Framework EAP version..."
@@ -179,32 +164,11 @@ object VersionResolutionStep {
                         VERSION_REPORT="${'$'}VERSION_REPORT- Ktor Framework: FETCH_ERROR\n"
                     fi
 
-                    # Fetch Ktor Compiler Plugin EAP version
-                    echo "Fetching Ktor Compiler Plugin EAP version..."
-                    KTOR_PLUGIN_METADATA=""
-                    if KTOR_PLUGIN_METADATA=$(curl "${'$'}{CURL_FLAGS[@]}" "${EapConstants.KTOR_COMPILER_PLUGIN_METADATA_URL}"); then
-                        KTOR_COMPILER_PLUGIN_VERSION=$(echo "${'$'}KTOR_PLUGIN_METADATA" \
-                            | grep -oE "<version>[^<]+</version>" \
-                            | sed -E 's#</?version>##g' \
-                            | grep -E '^[0-9]+\.[0-9]+\.[0-9]+-eap-[0-9]+${'$'}' \
-                            | grep -vE -- "(-SNAPSHOT|SNAPSHOT)" \
-                            | grep -vE -- "(^|[-.])openapi(${'$'}|[-.])" \
-                            | sort -V \
-                            | tail -1 || true)
-
-                        if [ -n "${'$'}KTOR_COMPILER_PLUGIN_VERSION" ]; then
-                            echo "✅ Latest Ktor Compiler Plugin EAP version: ${'$'}KTOR_COMPILER_PLUGIN_VERSION"
-                            echo "##teamcity[setParameter name='env.KTOR_COMPILER_PLUGIN_VERSION' value='${'$'}KTOR_COMPILER_PLUGIN_VERSION']"
-                            VERSION_REPORT="${'$'}VERSION_REPORT- Ktor Compiler Plugin: ${'$'}KTOR_COMPILER_PLUGIN_VERSION (SUCCESS)\n"
-                        else
-                            echo "❌ Failed to parse Ktor Compiler Plugin EAP version from metadata (no valid semantic EAP versions found)"
-                            FETCH_ERRORS=$((FETCH_ERRORS + 1))
-                            VERSION_REPORT="${'$'}VERSION_REPORT- Ktor Compiler Plugin: PARSE_ERROR\n"
-                        fi
-                    else
-                        echo "❌ Failed to fetch Ktor Compiler Plugin EAP version from ${EapConstants.KTOR_COMPILER_PLUGIN_METADATA_URL}"
-                        FETCH_ERRORS=$((FETCH_ERRORS + 1))
-                        VERSION_REPORT="${'$'}VERSION_REPORT- Ktor Compiler Plugin: FETCH_ERROR\n"
+                    KTOR_COMPILER_PLUGIN_VERSION="${'$'}KTOR_VERSION"
+                    if [ -n "${'$'}KTOR_COMPILER_PLUGIN_VERSION" ]; then
+                        echo "✅ Ktor Gradle plugin version follows Ktor: ${'$'}KTOR_COMPILER_PLUGIN_VERSION"
+                        echo "##teamcity[setParameter name='env.KTOR_COMPILER_PLUGIN_VERSION' value='${'$'}KTOR_COMPILER_PLUGIN_VERSION']"
+                        VERSION_REPORT="${'$'}VERSION_REPORT- Ktor Gradle Plugin: ${'$'}KTOR_COMPILER_PLUGIN_VERSION (same as Ktor)\n"
                     fi
                 fi
 
@@ -439,6 +403,26 @@ SCOPE_EOF
                     exit 1
                 fi
                 echo "✅ Ktor source build available in local file repo: ${'$'}KTOR_PR_REPO_DIR (${'$'}KTOR_VERSION)"
+
+                echo "Publishing the Ktor compiler and Gradle plugins from the same source version..."
+                if ! (cd ktor && KTOR_PR_REPO_OUT="${'$'}KTOR_PR_REPO_URL" ./gradlew \
+                    -p ktor-build-plugins \
+                    -Pktorbuild.kotlinVersion=2.5.0 \
+                    -Pversion="${'$'}KTOR_VERSION" \
+                    publishAllPublicationsToPrLocalFileRepository \
+                    --init-script pr-publish-repo.init.gradle \
+                    --init-script pr-cache-redirector.init.gradle \
+                    --build-cache --parallel --no-daemon --stacktrace); then
+                    echo "❌ Failed to publish the Ktor compiler/Gradle plugins from source."
+                    exit 1
+                fi
+
+                if [ ! -d "${'$'}KTOR_PR_REPO_DIR/io/ktor/ktor-compiler-plugin/${'$'}KTOR_VERSION" ] || \
+                   [ ! -d "${'$'}KTOR_PR_REPO_DIR/io/ktor/plugin/plugin/${'$'}KTOR_VERSION" ]; then
+                    echo "❌ Ktor compiler/Gradle plugin artifacts were not found in the PR file repository."
+                    exit 1
+                fi
+                echo "✅ Ktor compiler and Gradle plugin artifacts are available at version ${'$'}KTOR_VERSION"
 
                 echo "##teamcity[setParameter name='env.KTOR_PR_REPO' value='${'$'}KTOR_PR_REPO_HTTP_URL']"
                 echo "##teamcity[setParameter name='env.KTOR_PR_REPO_DIR' value='${'$'}KTOR_PR_REPO_DIR']"

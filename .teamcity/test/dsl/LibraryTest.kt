@@ -191,6 +191,18 @@ class LibraryTest {
             val file = path.map { it / tool }.firstOrNull { it.isExecutable() } ?: return null
             java.nio.file.Files.createSymbolicLink(bin / tool, file)
         }
+        if (System.getProperty("os.name").startsWith("Mac")) {
+            val cp = bin / "cp"
+            java.nio.file.Files.delete(cp)
+            cp.writeText(
+                """
+                #!/bin/sh
+                if [ "${'$'}1" = "-c" ]; then shift; fi
+                exec /bin/cp "${'$'}@"
+                """.trimIndent()
+            )
+            cp.toFile().setExecutable(true)
+        }
         val archives = (parent / "archives").createDirectories()
         val script = (parent / "pack.sh").apply {
             writeText(linuxEnvironment.script("Pack Gradle user home (Full)").replace("%system.teamcity.build.tempDir%", "$archives"))

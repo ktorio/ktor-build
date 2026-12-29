@@ -33,6 +33,13 @@ object VCSCore : TokenVcsRoot(VcsToken.KTOR, {
     branchSpec = AllBranches
 })
 
+object VCSKtorBuildPlugins : TokenVcsRoot(VcsToken.BUILD_PLUGINS, {
+    name = "Ktor Build Plugins"
+    url = "https://github.com/ktorio/ktor-build-plugins.git"
+    branchSpec = "$AllBranches\n+:refs/tags/*"
+    useTagsAsBranches = true
+})
+
 data class KtorRepository(
     val vcsRoot: GitVcsRoot,
     private val idPrefix: String,
@@ -115,24 +122,6 @@ object VCSKtorCLI : TokenVcsRoot(VcsToken.KTOR_CLI, {
     name = "Ktor CLI"
     url = "https://github.com/ktorio/ktor-cli.git"
     branchSpec = "+:refs/tags/*"
-    useTagsAsBranches = true
-})
-
-object VCSKtorBuildPlugins : TokenVcsRoot(VcsToken.BUILD_PLUGINS, {
-    name = "Ktor Build Plugins"
-    url = "https://github.com/ktorio/ktor-build-plugins.git"
-    branchSpec = "$AllBranches\n+:refs/tags/*"
-    useTagsAsBranches = true
-})
-
-object VCSKtorBuildPluginsEAP : TokenVcsRoot(VcsToken.BUILD_PLUGINS, {
-    name = "Ktor Build Plugins EAP"
-    url = "https://github.com/ktorio/ktor-build-plugins.git"
-    branchSpec = """
-        +:$eapBranches
-        +:$defaultBranch
-        +:refs/tags/*
-    """.trimIndent()
     useTagsAsBranches = true
 })
 

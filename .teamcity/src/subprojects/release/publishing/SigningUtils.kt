@@ -4,10 +4,10 @@ import dsl.*
 import jetbrains.buildServer.configs.kotlin.*
 import jetbrains.buildServer.configs.kotlin.buildSteps.*
 
-internal fun BuildSteps.prepareKeyFile(os: String) {
+internal fun BuildSteps.prepareKeyFile(os: String, nameSuffix: String = "") {
     if (os == "Windows" || os == "Auto") {
         powerShell {
-            name = "Prepare Keys (Windows)"
+            name = "Prepare Keys (Windows)$nameSuffix"
             scriptFile("prepare_keys.ps1")
 
             conditions { isWindows() }
@@ -16,7 +16,7 @@ internal fun BuildSteps.prepareKeyFile(os: String) {
 
     if (os != "Windows") {
         script {
-            name = "Prepare Keys (Unix)"
+            name = "Prepare Keys (Unix)$nameSuffix"
             scriptFile("prepare_keys.sh")
 
             conditions { isNotWindows() }
@@ -24,10 +24,10 @@ internal fun BuildSteps.prepareKeyFile(os: String) {
     }
 }
 
-internal fun BuildSteps.cleanupKeyFile(os: String) {
+internal fun BuildSteps.cleanupKeyFile(os: String, nameSuffix: String = "") {
     if (os == "Windows" || os == "Auto") {
         powerShell {
-            name = "Cleanup Keys (Windows)"
+            name = "Cleanup Keys (Windows)$nameSuffix"
             executionMode = BuildStep.ExecutionMode.ALWAYS
             scriptMode = script {
                 content = """
@@ -41,7 +41,7 @@ internal fun BuildSteps.cleanupKeyFile(os: String) {
 
     if (os != "Windows") {
         script {
-            name = "Cleanup Keys (Unix)"
+            name = "Cleanup Keys (Unix)$nameSuffix"
             executionMode = BuildStep.ExecutionMode.ALWAYS
             scriptContent = "rm -rf .gnupg"
 

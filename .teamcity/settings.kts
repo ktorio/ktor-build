@@ -40,13 +40,12 @@ project {
     description = "Ktor Framework"
 
     vcsRoot(VCSCore)
+    vcsRoot(VCSKtorBuildPlugins)
     vcsRoot(VCSDocs)
     vcsRoot(VCSSamples)
     vcsRoot(VCSKtorGeneratorWebsite)
     vcsRoot(VCSPluginRegistry)
     vcsRoot(VCSKtorGeneratorBackend)
-    vcsRoot(VCSKtorBuildPlugins)
-    vcsRoot(VCSKtorBuildPluginsEAP)
     vcsRoot(VCSKtorTestMetadata)
 
     // DO NOT REMOVE
@@ -74,7 +73,6 @@ project {
     subProject(ProjectBenchmarks)
     subProject(ProjectRelease)
     subProject(ProjectPublishEAPToSpace)
-    subProject(ProjectBuildPluginSamples)
     subProject(ConsolidatedEAPValidation.createConsolidatedProject())
     subProject(ProjectPublishReleaseToSpace)
     subProject(PublishKotlinxHtml)
