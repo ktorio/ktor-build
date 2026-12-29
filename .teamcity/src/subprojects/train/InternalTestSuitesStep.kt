@@ -715,18 +715,19 @@ ${EapSampleRouting.routingBash.prependIndent("            ")}
                 fi
 
                 # --- 5. Rewrite <properties> entries for ktor versions (always) ---
-                sed -i -E "s@(<ktor\.version>)[^<]+(</ktor\.version>)@\1${'$'}ktor_ver\2@g" "${'$'}pom_file"
-                sed -i -E "s@(<ktor_version>)[^<]+(</ktor_version>)@\1${'$'}ktor_ver\2@g" "${'$'}pom_file"
+                sed -i.bak -E "s@(<ktor\.version>)[^<]+(</ktor\.version>)@\1${'$'}ktor_ver\2@g" "${'$'}pom_file"
+                sed -i.bak -E "s@(<ktor_version>)[^<]+(</ktor_version>)@\1${'$'}ktor_ver\2@g" "${'$'}pom_file"
 
                 if [ "${'$'}patch_kotlin" = true ]; then
-                    sed -i -E "s@(<kotlin\.version>)[^<]+(</kotlin\.version>)@\1${'$'}kotlin_ver\2@g" "${'$'}pom_file"
-                    sed -i -E "s@(<kotlin_version>)[^<]+(</kotlin_version>)@\1${'$'}kotlin_ver\2@g" "${'$'}pom_file"
+                    sed -i.bak -E "s@(<kotlin\.version>)[^<]+(</kotlin\.version>)@\1${'$'}kotlin_ver\2@g" "${'$'}pom_file"
+                    sed -i.bak -E "s@(<kotlin_version>)[^<]+(</kotlin_version>)@\1${'$'}kotlin_ver\2@g" "${'$'}pom_file"
                 fi
+                rm -f "${'$'}pom_file.bak"
 
                 # --- 6. Inject EAP repository if not already present ---
                 if ! grep -q "ktor-eap" "${'$'}pom_file"; then
                     if grep -q "<repositories>" "${'$'}pom_file"; then
-                        sed -i '/<repositories>/a \
+                        sed -i.bak '/<repositories>/a \
         <repository>\
             <id>ktor-eap-patched</id>\
             <url>https://redirector.kotlinlang.org/maven/ktor-eap</url>\
@@ -734,7 +735,7 @@ ${EapSampleRouting.routingBash.prependIndent("            ")}
             <snapshots><enabled>true</enabled></snapshots>\
         </repository>' "${'$'}pom_file"
                     else
-                        sed -i '/<\/project>/i \
+                        sed -i.bak '/<\/project>/i \
     <repositories>\
         <repository>\
             <id>ktor-eap-patched</id>\
@@ -750,6 +751,7 @@ ${EapSampleRouting.routingBash.prependIndent("            ")}
         </repository>\
     </repositories>' "${'$'}pom_file"
                     fi
+                    rm -f "${'$'}pom_file.bak"
                     echo "  [patcher]   Injected EAP repositories"
                 fi
 
@@ -774,25 +776,26 @@ ${EapSampleRouting.routingBash.prependIndent("            ")}
                 before_hash=$(md5sum "${'$'}gradle_file" | awk '{print $1}')
 
                 # Rewrite "io.ktor:ARTIFACT:VERSION" -> "io.ktor:ARTIFACT:KTOR_VERSION"
-                sed -i -E "s@\"io\.ktor:([a-zA-Z0-9_-]+):[^\"]+\"@\"io.ktor:\1:${'$'}ktor_ver\"@g" "${'$'}gradle_file"
-                sed -i -E "s@'io\.ktor:([a-zA-Z0-9_-]+):[^']+'@'io.ktor:\1:${'$'}ktor_ver'@g" "${'$'}gradle_file"
+                sed -i.bak -E "s@\"io\.ktor:([a-zA-Z0-9_-]+):[^\"]+\"@\"io.ktor:\1:${'$'}ktor_ver\"@g" "${'$'}gradle_file"
+                sed -i.bak -E "s@'io\.ktor:([a-zA-Z0-9_-]+):[^']+'@'io.ktor:\1:${'$'}ktor_ver'@g" "${'$'}gradle_file"
 
                 # Rewrite id("io.ktor.plugin") version "VERSION"
                 if [ -n "${'$'}ktor_plugin_ver" ]; then
-                    sed -i -E "s@(id[[:space:]]*[(]?[\"']io\.ktor\.plugin[\"'][)]?[[:space:]]+version[[:space:]]+[\"'])[^\"']+([\"'])@\1${'$'}ktor_plugin_ver\2@g" "${'$'}gradle_file"
+                    sed -i.bak -E "s@(id[[:space:]]*[(]?[\"']io\.ktor\.plugin[\"'][)]?[[:space:]]+version[[:space:]]+[\"'])[^\"']+([\"'])@\1${'$'}ktor_plugin_ver\2@g" "${'$'}gradle_file"
                 fi
 
                 # Rewrite val ktor_version = "VERSION" / val ktorVersion = "VERSION"
-                sed -i -E "s@(val[[:space:]]+(ktor_version|ktorVersion|KTOR_VERSION)[[:space:]]*=[[:space:]]*[\"'])[^\"']+([\"'])@\1${'$'}ktor_ver\3@g" "${'$'}gradle_file"
+                sed -i.bak -E "s@(val[[:space:]]+(ktor_version|ktorVersion|KTOR_VERSION)[[:space:]]*=[[:space:]]*[\"'])[^\"']+([\"'])@\1${'$'}ktor_ver\3@g" "${'$'}gradle_file"
 
                 # Rewrite def ktor_version = "VERSION" / ext.ktor_version = "VERSION" (Groovy)
-                sed -i -E "s@((def|ext\.)[[:space:]]*(ktor_version|ktorVersion)[[:space:]]*=[[:space:]]*[\"'])[^\"']+([\"'])@\1${'$'}ktor_ver\4@g" "${'$'}gradle_file"
+                sed -i.bak -E "s@((def|ext\.)[[:space:]]*(ktor_version|ktorVersion)[[:space:]]*=[[:space:]]*[\"'])[^\"']+([\"'])@\1${'$'}ktor_ver\4@g" "${'$'}gradle_file"
 
                 # Rewrite kotlin plugin versions: kotlin("jvm") version "VERSION"
-                sed -i -E "s@(kotlin[(][[:space:]]*[\"'][^\"']+[\"'][[:space:]]*[)][[:space:]]+version[[:space:]]+[\"'])[^\"']+([\"'])@\1${'$'}kotlin_ver\2@g" "${'$'}gradle_file"
+                sed -i.bak -E "s@(kotlin[(][[:space:]]*[\"'][^\"']+[\"'][[:space:]]*[)][[:space:]]+version[[:space:]]+[\"'])[^\"']+([\"'])@\1${'$'}kotlin_ver\2@g" "${'$'}gradle_file"
 
                 # Relax FAIL_ON_PROJECT_REPOS → PREFER_PROJECT (settings.gradle[.kts]).
-                sed -i "s@FAIL_ON_PROJECT_REPOS@PREFER_PROJECT@g" "${'$'}gradle_file"
+                sed -i.bak "s@FAIL_ON_PROJECT_REPOS@PREFER_PROJECT@g" "${'$'}gradle_file"
+                rm -f "${'$'}gradle_file.bak"
 
                 local after_hash
                 after_hash=$(md5sum "${'$'}gradle_file" | awk '{print $1}')
@@ -816,15 +819,16 @@ ${EapSampleRouting.routingBash.prependIndent("            ")}
                 before_hash=$(md5sum "${'$'}toml_file" | awk '{print $1}')
 
                 # Rewrite ktor = "VERSION" or ktor-version = "VERSION" (framework version)
-                sed -i -E "s@^([[:space:]]*(ktor|ktor-version|ktor_version|ktorVersion)[[:space:]]*=[[:space:]]*[\"'])[^\"']+([\"'])@\1${'$'}ktor_ver\3@g" "${'$'}toml_file"
+                sed -i.bak -E "s@^([[:space:]]*(ktor|ktor-version|ktor_version|ktorVersion)[[:space:]]*=[[:space:]]*[\"'])[^\"']+([\"'])@\1${'$'}ktor_ver\3@g" "${'$'}toml_file"
 
                 # Rewrite ktor-compiler-plugin versions — only if plugin version is known
                 if [ -n "${'$'}ktor_plugin_ver" ]; then
-                    sed -i -E "s@^([[:space:]]*(ktor-plugin|ktor_plugin|ktor-compiler-plugin|ktor_compiler_plugin|ktor-compiler-plugin-version)[[:space:]]*=[[:space:]]*[\"'])[^\"']+([\"'])@\1${'$'}ktor_plugin_ver\3@g" "${'$'}toml_file"
+                    sed -i.bak -E "s@^([[:space:]]*(ktor-plugin|ktor_plugin|ktor-compiler-plugin|ktor_compiler_plugin|ktor-compiler-plugin-version)[[:space:]]*=[[:space:]]*[\"'])[^\"']+([\"'])@\1${'$'}ktor_plugin_ver\3@g" "${'$'}toml_file"
                 fi
 
                 # Rewrite kotlin = "VERSION"
-                sed -i -E "s@^([[:space:]]*kotlin[[:space:]]*=[[:space:]]*[\"'])[^\"']+([\"'])@\1${'$'}kotlin_ver\2@g" "${'$'}toml_file"
+                sed -i.bak -E "s@^([[:space:]]*kotlin[[:space:]]*=[[:space:]]*[\"'])[^\"']+([\"'])@\1${'$'}kotlin_ver\2@g" "${'$'}toml_file"
+                rm -f "${'$'}toml_file.bak"
 
                 local after_hash
                 after_hash=$(md5sum "${'$'}toml_file" | awk '{print $1}')
@@ -848,15 +852,16 @@ ${EapSampleRouting.routingBash.prependIndent("            ")}
                 before_hash=$(md5sum "${'$'}props_file" | awk '{print $1}')
 
                  # Ktor framework version
-                sed -i -E "s@^([[:space:]]*(ktor_version|ktorVersion|ktor\.version|ktor_Version|KTOR_VERSION)[[:space:]]*=[[:space:]]*).*@\1${'$'}ktor_ver@g" "${'$'}props_file"
+                sed -i.bak -E "s@^([[:space:]]*(ktor_version|ktorVersion|ktor\.version|ktor_Version|KTOR_VERSION)[[:space:]]*=[[:space:]]*).*@\1${'$'}ktor_ver@g" "${'$'}props_file"
 
                 # Ktor compiler plugin version — only if provided
                 if [ -n "${'$'}ktor_plugin_ver" ]; then
-                    sed -i -E "s@^([[:space:]]*(ktor_compiler_plugin_version|ktor_plugin_version|ktorPluginVersion|ktor\.plugin\.version)[[:space:]]*=[[:space:]]*).*@\1${'$'}ktor_plugin_ver@g" "${'$'}props_file"
+                    sed -i.bak -E "s@^([[:space:]]*(ktor_compiler_plugin_version|ktor_plugin_version|ktorPluginVersion|ktor\.plugin\.version)[[:space:]]*=[[:space:]]*).*@\1${'$'}ktor_plugin_ver@g" "${'$'}props_file"
                 fi
 
                 # Kotlin version
-                sed -i -E "s@^([[:space:]]*(kotlin_version|kotlinVersion|kotlin\.version|kotlin_Version|KOTLIN_VERSION)[[:space:]]*=[[:space:]]*).*@\1${'$'}kotlin_ver@g" "${'$'}props_file"
+                sed -i.bak -E "s@^([[:space:]]*(kotlin_version|kotlinVersion|kotlin\.version|kotlin_Version|KOTLIN_VERSION)[[:space:]]*=[[:space:]]*).*@\1${'$'}kotlin_ver@g" "${'$'}props_file"
+                rm -f "${'$'}props_file.bak"
 
                 local after_hash
                 after_hash=$(md5sum "${'$'}props_file" | awk '{print $1}')

@@ -420,6 +420,22 @@ allprojects {
         }
     }
 }
+
+gradle.projectsEvaluated {
+    rootProject.extensions.asMap.each { name, ext ->
+        if (ext.class.simpleName.contains("YarnRootExtension")) {
+            try {
+                def reportClass = ext.class.classLoader.loadClass("org.jetbrains.kotlin.gradle.targets.js.yarn.YarnLockMismatchReport")
+                ext.yarnLockMismatchReport = reportClass.getEnumConstants().find { it.name() == "WARNING" }
+                ext.yarnLockAutoReplace = true
+                ext.reportNewYarnLock = false
+                println "[eap-patch] Relaxed yarn lock mismatch handling for '${'$'}name' in ${'$'}{rootProject.name}"
+            } catch (Throwable t) {
+                println "[eap-patch] Could not relax yarn lock extension '${'$'}name': ${'$'}t"
+            }
+        }
+    }
+}
 INIT_EOF
             echo "Wrote ~/.gradle/init.d/cache-redirector.gradle"
 
@@ -555,6 +571,11 @@ EOF
 
                 cd "${'$'}project_dir"
 
+                if [ "${'$'}project_name" = "ktkit" ] && [ -f "gradle/libs.versions.toml" ]; then
+                    sed -i.bak -E 's@^([[:space:]]*ktoml[[:space:]]*=[[:space:]]*")[^"]+(")@\10.7.1\2@' gradle/libs.versions.toml && rm -f gradle/libs.versions.toml.bak
+                    echo "  [patcher] Pinned ktkit's ktoml-core to 0.7.1 (0.8.0 marks TomlNode @InternalKtomlApi(ERROR); ktkit's util/toml.kt isn't opted in)"
+                fi
+
                 # Pick the Kotlin version for this sample: honor its own explicit pin exactly.
                 SAMPLE_KOTLIN="${'$'}KOTLIN_VERSION"
                 DETECTED_KOTLIN=$( {
@@ -570,7 +591,7 @@ EOF
                 # Apply EAP versions
                 if [ -f "gradle.properties" ]; then
                     cp "${'$'}WORK_DIR/gradle.properties.eap" gradle.properties
-                    sed -i -E "s@^([[:space:]]*kotlin_version[[:space:]]*=).*@\1${'$'}SAMPLE_KOTLIN@" gradle.properties
+                    sed -i.bak -E "s@^([[:space:]]*kotlin_version[[:space:]]*=).*@\1${'$'}SAMPLE_KOTLIN@" gradle.properties && rm -f gradle.properties.bak
                     
                     # Enable AndroidX if it seems necessary
                     if grep -rnE "androidx|android" . > /dev/null 2>&1; then
@@ -589,28 +610,30 @@ EOF
                         MINOR=$(echo "${'$'}CURRENT" | cut -d. -f2)
                         if [ "${'$'}MAJOR" -lt 8 ] || { [ "${'$'}MAJOR" -eq 8 ] && [ "${'$'}MINOR" -lt 11 ]; }; then
                             echo "  [patcher] Bumping Gradle wrapper ${'$'}CURRENT → 8.11.1 (Shadow needs 8.11+)"
-                            sed -i -E 's|gradle-[0-9]+\.[0-9]+(\.[0-9]+)?|gradle-8.11.1|g' "${'$'}WRAPPER_FILE"
+                            sed -i.bak -E 's|gradle-[0-9]+\.[0-9]+(\.[0-9]+)?|gradle-8.11.1|g' "${'$'}WRAPPER_FILE" && rm -f "${'$'}WRAPPER_FILE.bak"
                         fi
                     fi
                 fi
 
                 find . -name "build.gradle.kts" -type f -not -path "*/build/*" -exec \
-                    sed -i -E 's|^([[:space:]]*)(moduleName[[:space:]]*=)|\1// \2|' {} +
+                    sed -i.bak -E 's|^([[:space:]]*)(moduleName[[:space:]]*=)|\1// \2|' {} +
+                find . -name "build.gradle.kts.bak" -type f -delete
 
                 while IFS= read -r -d '' toml; do
                     echo "  [patcher] Patching version catalog: ${'$'}toml"
-                    sed -i -E "s@^([[:space:]]*(ktor|ktor-version|ktor_version|ktorVersion)[[:space:]]*=[[:space:]]*[\"'])[^\"']+([\"'])@\1${'$'}KTOR_VERSION\3@g" "${'$'}toml"
-                    sed -i -E "s@^([[:space:]]*kotlin[[:space:]]*=[[:space:]]*[\"'])[^\"']+([\"'])@\1${'$'}SAMPLE_KOTLIN\2@g" "${'$'}toml"
+                    sed -i.bak -E "s@^([[:space:]]*(ktor|ktor-version|ktor_version|ktorVersion)[[:space:]]*=[[:space:]]*[\"'])[^\"']+([\"'])@\1${'$'}KTOR_VERSION\3@g" "${'$'}toml"
+                    sed -i.bak -E "s@^([[:space:]]*kotlin[[:space:]]*=[[:space:]]*[\"'])[^\"']+([\"'])@\1${'$'}SAMPLE_KOTLIN\2@g" "${'$'}toml"
                     if [ -n "${'$'}KTOR_COMPILER_PLUGIN_VERSION" ]; then
                         # Match BOTH version.ref = "X" AND version = "X" (literal) — some catalogs
                         # like ktor-workshop-2025 use a direct version string for io.ktor.plugin.
-                        sed -i -E "s@([\"']io\.ktor\.plugin[\"'][[:space:]]*,[[:space:]]*version)(\.ref)?[[:space:]]*=[[:space:]]*[\"'][^\"']+[\"']@\1 = \"${'$'}KTOR_COMPILER_PLUGIN_VERSION\"@g" "${'$'}toml"
+                        sed -i.bak -E "s@([\"']io\.ktor\.plugin[\"'][[:space:]]*,[[:space:]]*version)(\.ref)?[[:space:]]*=[[:space:]]*[\"'][^\"']+[\"']@\1 = \"${'$'}KTOR_COMPILER_PLUGIN_VERSION\"@g" "${'$'}toml"
                     fi
-                    sed -i -E "s@^([[:space:]]*(ktor-bom|ktor_bom)[[:space:]]*=[[:space:]]*[\"'])[^\"']+([\"'])@\1${'$'}KTOR_VERSION\3@g" "${'$'}toml"
+                    sed -i.bak -E "s@^([[:space:]]*(ktor-bom|ktor_bom)[[:space:]]*=[[:space:]]*[\"'])[^\"']+([\"'])@\1${'$'}KTOR_VERSION\3@g" "${'$'}toml"
 
                     if [ -n "${'$'}LATEST_KSP" ]; then
-                        sed -i -E "s@^([[:space:]]*ksp[[:space:]]*=[[:space:]]*[\"'])[^\"']+([\"'])@\1${'$'}LATEST_KSP\2@g" "${'$'}toml"
+                        sed -i.bak -E "s@^([[:space:]]*ksp[[:space:]]*=[[:space:]]*[\"'])[^\"']+([\"'])@\1${'$'}LATEST_KSP\2@g" "${'$'}toml"
                     fi
+                    rm -f "${'$'}toml.bak"
 
                     perl -i -ne '
                         if (/^\[/) { %seen = (); print; next }
@@ -634,9 +657,10 @@ EOF
 
                 if [ -f "module.yaml" ] || [ -d ".amper" ] || [ -f "amper" ]; then
                     echo "Amper project detected. Updating versions in module.yaml or equivalent..."
-                    find . -name "*.yaml" -type f -exec sed -i "s/ktor: .*/ktor: ${'$'}KTOR_VERSION/g" {} +
-                    find . -name "*.yaml" -type f -exec sed -i "s/kotlin: .*/kotlin: ${'$'}SAMPLE_KOTLIN/g" {} +
-                    find . -name "*.yaml" -type f -exec sed -i 's|\${'$'}kotlin-test-junit|\${'$'}libs.kotlin.test|g' {} +
+                    find . -name "*.yaml" -type f -exec sed -i.bak "s/ktor: .*/ktor: ${'$'}KTOR_VERSION/g" {} +
+                    find . -name "*.yaml" -type f -exec sed -i.bak "s/kotlin: .*/kotlin: ${'$'}SAMPLE_KOTLIN/g" {} +
+                    find . -name "*.yaml" -type f -exec sed -i.bak 's|\${'$'}kotlin-test-junit|\${'$'}libs.kotlin.test|g' {} +
+                    find . -name "*.yaml.bak" -type f -delete
 
                     REPOS_TO_INJECT="$(printf '  - %s\n' \
                         ${'$'}{KTOR_PR_REPO:+"${'$'}KTOR_PR_REPO"} \
@@ -828,7 +852,7 @@ EOF
                             | head -1 | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?')
                         if [ -n "${'$'}REQUIRED_GRADLE" ] && [ -f "gradle/wrapper/gradle-wrapper.properties" ]; then
                             echo "  [patcher] ⚠️  Kotlin ${'$'}SAMPLE_KOTLIN needs Gradle >= ${'$'}REQUIRED_GRADLE — bumping ${'$'}project_name's wrapper and retrying"
-                            sed -i -E "s|gradle-[0-9]+\.[0-9]+(\.[0-9]+)?|gradle-${'$'}REQUIRED_GRADLE|g" gradle/wrapper/gradle-wrapper.properties
+                            sed -i.bak -E "s|gradle-[0-9]+\.[0-9]+(\.[0-9]+)?|gradle-${'$'}REQUIRED_GRADLE|g" gradle/wrapper/gradle-wrapper.properties && rm -f gradle/wrapper/gradle-wrapper.properties.bak
 
                             find . -type d -name build -not -path "*/.gradle/*" -prune -exec rm -rf {} +
                             FALLBACK_GRADLE_ARGS="${'$'}{GRADLE_ARGS/--build-cache/--rerun-tasks}"
@@ -861,11 +885,12 @@ EOF
                         echo "  [patcher] ⚠️  Sample's pinned Kotlin ${'$'}SAMPLE_KOTLIN can't read Ktor artifacts built with ${'$'}KOTLIN_VERSION (klib/metadata incompatibility) — rebuilding on ${'$'}KOTLIN_VERSION"
 
                         [ -f "gradle.properties" ] && \
-                            sed -i -E "s@^([[:space:]]*kotlin_version[[:space:]]*=).*@\1${'$'}KOTLIN_VERSION@" gradle.properties
+                            { sed -i.bak -E "s@^([[:space:]]*kotlin_version[[:space:]]*=).*@\1${'$'}KOTLIN_VERSION@" gradle.properties && rm -f gradle.properties.bak; }
                         while IFS= read -r -d '' toml; do
-                            sed -i -E "s@^([[:space:]]*kotlin[[:space:]]*=[[:space:]]*[\"'])[^\"']+([\"'])@\1${'$'}KOTLIN_VERSION\2@g" "${'$'}toml"
+                            sed -i.bak -E "s@^([[:space:]]*kotlin[[:space:]]*=[[:space:]]*[\"'])[^\"']+([\"'])@\1${'$'}KOTLIN_VERSION\2@g" "${'$'}toml" && rm -f "${'$'}toml.bak"
                         done < <(find . -name "libs.versions.toml" -type f -not -path "*/build/*" -not -path "*/.gradle/*" -print0)
-                        find . -name "*.yaml" -type f -exec sed -i "s/kotlin: .*/kotlin: ${'$'}KOTLIN_VERSION/g" {} +
+                        find . -name "*.yaml" -type f -exec sed -i.bak "s/kotlin: .*/kotlin: ${'$'}KOTLIN_VERSION/g" {} +
+                        find . -name "*.yaml.bak" -type f -delete
                         SAMPLE_KOTLIN="${'$'}KOTLIN_VERSION"
 
                         find . -type d -name build -not -path "*/.gradle/*" -prune -exec rm -rf {} +
@@ -897,7 +922,7 @@ EOF
                                 | head -1 | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?')
                             if [ -n "${'$'}REQUIRED_GRADLE" ] && [ -f "gradle/wrapper/gradle-wrapper.properties" ]; then
                                 echo "  [patcher] ⚠️  Kotlin ${'$'}SAMPLE_KOTLIN needs Gradle >= ${'$'}REQUIRED_GRADLE — bumping ${'$'}project_name's wrapper (again) and retrying"
-                                sed -i -E "s|gradle-[0-9]+\.[0-9]+(\.[0-9]+)?|gradle-${'$'}REQUIRED_GRADLE|g" gradle/wrapper/gradle-wrapper.properties
+                                sed -i.bak -E "s|gradle-[0-9]+\.[0-9]+(\.[0-9]+)?|gradle-${'$'}REQUIRED_GRADLE|g" gradle/wrapper/gradle-wrapper.properties && rm -f gradle/wrapper/gradle-wrapper.properties.bak
 
                                 find . -type d -name build -not -path "*/.gradle/*" -prune -exec rm -rf {} +
 
